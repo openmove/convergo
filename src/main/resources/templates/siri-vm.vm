@@ -1,0 +1,285 @@
+<?xml version="1.0" encoding="utf-8"?>
+#* General Transit Feed Specification Reference - REALTIME (GTFS-RT)
+SIRI-VM maps to the VehiclePosition message of GTFS-RT.
+
+- Evaluate if it is possible to differentiate IDs of DatedVehicleJourneyRef and JourneyPatternRef (in GTFS they coincide with the concept of Trip, which is associated with a specific list of stops and a service calendar).
+
+- Fields not populated but potentially retrievable from GTFS/GTFS-RT:
+	- [DONE] SIRI VisitNumber (GTFS stop_times.txt/stop_sequence)
+	- [DONE] SIRI StopPointName (GTFS stops.txt/stop_name)
+	- [DONE] SIRI AimedDepartureTime (GTFS stop_times.txt/departure_time)
+	- [DONE] SIRI PublishedLineName (GTFS routes.txt/route_short_name or route_long_name)
+	- SIRI ActualDepartureTime (cannot be extracted from VehiclePosition. The mapping hypothesis is TripUpdate / stop_time_update -> StopTimeUpdate / departure -> StopTimeEvent / time, but it would require processing multiple GTFS-RT messages together. Since it is secondary information, we do not plan to map it.)
+*#
+#set($operator_file_ref = $map.feed_id.toLowerCase())
+#set ($header = $reader.getDataframe('{  
+    "iterator": "$.header",  
+    "paths": {  
+        "timestamp": "timestamp", 
+    }  
+}')[0])
+
+#set ($entities = $reader.getDataframe('{
+	"iterator": "$.entity[*]",
+	"paths": {
+			"id": "id",
+			"timestamp":"vehicle.timestamp",
+			"lat":"vehicle.position.latitude",
+			"long":"vehicle.position.longitude",
+			"bearing": "vehicle.position.bearing",
+			"speed": "vehicle.position.speed",
+			"vehicleId":"vehicle.vehicle.id",
+			"vehicleLabel":"vehicle.vehicle.vehicleLabel",
+			"licensePlate":"vehicle.vehicle.licensePlate",
+			"directionId":"vehicle.trip.directionId",
+			"routeId":"vehicle.trip.routeId",
+			"tripId":"vehicle.trip.tripId",
+			"tripStartTime": "vehicle.trip.startTime",
+			"tripStartDate": "vehicle.trip.startDate",
+			"tripDelay": "vehicle.trip.delay",
+			"scheduleRelationship": "vehicle.trip.scheduleRelationship",
+			"currentStopSequence": "vehicle.currentStopSequence",
+			"currentStatus": "vehicle.currentStatus",
+			"congestionLevel": "vehicle.congestionLevel",
+			"stopId": "vehicle.stopId",
+			"occupancyStatus": "vehicle.occupancyStatus"
+}}'))
+
+####################
+##      MAPS      ##
+####################
+#set($vehicleAtStopMap = {})
+#set($vehicleAtStopMap["STOPPED_AT"] = "true")
+#set($vehicleAtStopMap["INCOMING_AT"] = "false")
+#set($vehicleAtStopMap["IN_TRANSIT_TO"] = "false")
+#####
+#set($occupancyMap = {
+						"MANY_SEATS_AVAILABLE":"seatsAvailable",
+						"FEW_SEATS_AVAILABLE":"seatsAvailable",
+						"STANDING_ROOM_ONLY":"standingAvailable",
+						"CRUSHED_STANDING_ROOM_ONLY":"standingAvailable",
+						"NOT_ACCEPTING_PASSENGERS":"full",
+						"FULL":"full",
+						"EMPTY":"seatsAvailable",
+						"CRUSHED_STANDING_ROOM_ONLY":"standingAvailable",
+						"NO_DATA_AVAILABLE": "other",
+						"NOT_BORDABLE": "other"
+					})
+#####
+
+####################
+## SIRI METADATA ##
+####################
+#set ($countryCode = "IT" )
+#if ($map.country_code) 
+    #set ($countryCode = $map.country_code )
+#end
+#if($map.local_code)
+    #set ($localCode = $functions.getRegionCode($map.local_code))
+#else
+    ERROR: "Provide [local_code] in the configuration map."
+#end
+
+#if ($map.feed_id)
+    #set ($feed_id = $map.feed_id)
+#else
+    ERROR: "Provide [feed_id] in the configuration map."
+#end
+
+#if($map.subscriber_ref)
+	#set($subscriber_ref = $map.subscriber_ref)
+#else
+	#set($subscriber_ref = "NAP")
+#end
+
+#if($map.subscription_ref)
+	#set($subscription_ref = $map.subscription_ref)
+#else
+	#set($subscription_ref = "0001")
+#end
+
+####################
+## Default Values ##
+####################
+#if ($map.producer_ref)
+    #set($producer_ref = $map.producer_ref)
+#else
+    #set($producer_ref = $countryCode + ":" + $localCode + "-RAP")
+#end
+
+#if($map.update_frequency)
+	#set($updateFrequency = $number.toNumber($map.update_frequency))
+#end
+
+#if ($header.timestamp)
+	#set ($response_timestamp = $header.timestamp)
+#else
+	#set ($response_timestamp = $functions.getCurrentUnixTimestamp())
+#end
+#set($response_timestamp_iso = $functions.unixDateToISO($response_timestamp))
+#set($response_message_identifier = $feed_id + ":VM:" + $response_timestamp)
+
+####################
+##   GTFS Inputs  ##
+####################
+#set ($routes = [])
+#set ($stops = [])
+#set ($trips = [])
+#set ($stopTimes = [])
+#if($map.enrich_with_gtfs)
+	#set ($routes = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/routes.txt"))	
+	#set ($stops = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/stops.txt"))
+	#set ($trips = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/trips.txt"))
+	#set ($stopTimes = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/stop_times.txt"))
+#end
+#set ($mRoutesById = $functions.getMap($routes, "route_id"))
+#set ($mStopById = $functions.getMap($stops, "stop_id"))
+#set ($mTripById = $functions.getMap($stops, "trip_id"))
+#set ($lmStopTimesByTrip = $functions.getListMap($stopTimes, "trip_id"))
+
+<Siri xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.siri.org.uk/siri ../xsd/siri.xsd" xmlns="http://www.siri.org.uk/siri" version="2.1">
+	<ServiceDelivery>
+		<ResponseTimestamp>$response_timestamp_iso</ResponseTimestamp>
+		<ProducerRef>$producer_ref</ProducerRef>
+		<ResponseMessageIdentifier>$response_message_identifier</ResponseMessageIdentifier>
+		<VehicleMonitoringDelivery>
+			<ResponseTimestamp>$response_timestamp_iso</ResponseTimestamp>
+			<SubscriberRef>$subscriber_ref</SubscriberRef>
+			<SubscriptionRef>$subscription_ref</SubscriptionRef>
+			#foreach($v in $entities)
+			<VehicleActivity>
+				#if($v.timestamp)
+				<RecordedAtTime>$functions.unixDateToISO($v.timestamp)</RecordedAtTime>
+				#set($recorded_at = $number.toNumber($v.timestamp))	
+				#else
+				<RecordedAtTime>$response_timestamp_iso</RecordedAtTime>
+				#set($recorded_at = $number.toNumber($response_timestamp))	
+				#end
+				<ItemIdentifier>$producer_ref</ItemIdentifier>
+				#* ValidUntilTime set to RecordedAtTime if $updateFrequency not available *#
+				#if($updateFrequency)
+				#set($validUntil = $recorded_at + $updateFrequency)
+				<ValidUntilTime>$functions.unixDateToISO("$validUntil")</ValidUntilTime>
+				#else
+				<ValidUntilTime>$functions.unixDateToISO("$recorded_at")</ValidUntilTime>
+				#end
+				<MonitoredVehicleJourney>
+					#set($agency_id = $feed_id)
+					#if($v.routeId)
+					<LineRef>$countryCode:$localCode:Line:$feed_id:$v.routeId</LineRef>
+					#set($route = $mRoutesById.get($v.routeId))
+					#if($route && $route.agency_id)
+						#set($agency_id = $route.agency_id)
+					#end
+					#end
+					#set($vat_key = $agency_id + "_vat")
+					#if($map[$vat_key])
+						#set($agencyTechnicalIdentifier = $map[$vat_key])
+					#else
+						#set($agencyTechnicalIdentifier = $agency_id)
+					#end
+					<OperatorRef>$countryCode:$localCode:Operator:$feed_id:$agencyTechnicalIdentifier</OperatorRef>
+					#if($v.directionId)
+					<DirectionRef>$functions.getDirection($v.directionId)</DirectionRef>
+					#end
+					<FramedVehicleJourneyRef>
+						#if($v.tripStartDate)
+						<DataFrameRef>$functions.getFormattedDateWithTimeZone($v.tripStartDate,false)</DataFrameRef>
+						#end
+						#if($v.tripId)
+						<DatedVehicleJourneyRef>$countryCode:$localCode:ServiceJourney:$feed_id:$v.tripId</DatedVehicleJourneyRef>
+						#end
+					</FramedVehicleJourneyRef>
+					#if($v.tripId)
+					<JourneyPatternRef>$countryCode:$localCode:ServiceJourneyPattern:$feed_id:$v.tripId</JourneyPatternRef>
+					#end
+					#if($v.lat && $v.long)
+					<VehicleLocation>
+						<Latitude>$v.lat</Latitude>
+						<Longitude>$v.long</Longitude>			
+					</VehicleLocation>
+					#end
+					#if($v.bearing)
+					<Bearing>$math.toInteger($v.bearing)</Bearing>
+					#end
+					#if($v.occupancyStatus)
+					<Occupancy>$occupancyMap[$v.occupancyStatus]</Occupancy>
+					#end
+					#if($v.tripDelay)
+					<Delay>$v.tripDelay</Delay>
+					#end
+					#if($v.vehicleId)
+					<VehicleRef>$countryCode:$localCode:Vehicle:$v.vehicleId</VehicleRef>
+					#elseif($v.licensePlate)
+					<VehicleRef>$countryCode:$localCode:Vehicle:$v.licensePlate</VehicleRef>
+					#end
+					#set($route = "")
+					#set($trip = "")
+					#if($v.routeId)
+						#set($route = $mRoutesById.get($v.routeId))
+					#elseif($v.tripId)
+						#set($trip = $mTripById.get($v.tripId))
+						#if($trip)
+							#set($route = $mRoutesById.get( $trip.route_id))
+						#end
+					#end
+					#if($route)
+						#if($route.route_short_name)
+						<PublishedLineName>$route.route_short_name</PublishedLineName>
+						#elseif($route.route_long_name)
+						<PublishedLineName>$route.route_long_name</PublishedLineName>
+						#end
+					#end
+					<MonitoredCall>
+					#set($stop_sequence = "")
+					#set($visit_number = 0)
+					#set($stop_aimed_arrival_time = "")
+					#set($stop_aimed_departure_time = "")
+					#if($v.stopId && $mStopById.containsKey($v.stopId))
+						<StopPointRef>$countryCode:$localCode:ScheduledStopPoint:$feed_id:$v.stopId</StopPointRef>
+						#set($stop = $mStopById.get($v.stopId))
+						#if($stop.stop_name)
+						<StopPointName>$stop.stop_name</StopPointName>
+						#end
+						#if($v.tripId)
+							#set($stop_times = $lmStopTimesByTrip.get($v.tripId))
+							#foreach($st in $stop_times)
+								#if($st.stop_id == $v.stopId)
+									#set($visit_number = $visit_number + 1)
+									#set($stop_sequence = $st.stop_sequence)
+									#* setDateWithTime: adds date and handles NeTEx offset *#
+									#if($v.timestamp)
+										#set($stop_aimed_departure_time = $functions.setDateWithTime($v.timestamp, $st.departure_time))
+									#end
+								#end
+								#if($v.currentStopSequence)
+									#if($st.stop_sequence == $v.currentStopSequence)
+										#break
+									#end
+								#end
+							#end
+						#end
+					#end
+					#if($v.currentStopSequence)
+					<Order>$v.currentStopSequence</Order>
+					#elseif($stop_sequence)
+					<Order>$stop_sequence</Order>
+					#end
+					#if($visit_number > 0)
+						<VisitNumber>$visit_number</VisitNumber>
+					#else
+						<VisitNumber>1</VisitNumber>
+					#end
+					#if($stop_aimed_departure_time)
+					<AimedDepartureTime>$stop_aimed_departure_time</AimedDepartureTime>
+					#end
+					#if($v.currentStatus)
+						<VehicleAtStop>$vehicleAtStopMap[$v.currentStatus]</VehicleAtStop>
+					#end
+					</MonitoredCall>
+				</MonitoredVehicleJourney>
+			</VehicleActivity>
+			#end
+		</VehicleMonitoringDelivery>
+	</ServiceDelivery>
+</Siri>

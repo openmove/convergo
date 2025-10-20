@@ -1,0 +1,322 @@
+<?xml version="1.0" encoding="utf-8"?>
+#* General Transit Feed Specification Reference - REALTIME (GTFS-RT)
+SIRI-SX maps to the GTFS-RT Alert message
+
+- SIRI AlertCause, we have hypothesized a mapping (see alertCauseMap)
+- SIRI Severity, we have hypothesized a mapping (see severityMap).
+- Ideally, there could be multiple Consequences for the same event, but currently, we support the creation of only one Consequence (in GTFS-RT, only the general severity of the alert is reported).
+- ResponseTime and CreationTime are not distinct in GTFS-RT but are set with the same timestamp as the GTFS-RT message.
+
+- Fields not populated but potentially retrievable from GTFS/GTFS-RT:
+	- [DONE] SIRI StopPointName (GTFS stops.txt/stop_name)
+	- [DONE] SIRI Location + Longitude/Latitude inside AffectedStopPoint (GTFS stops.txt/stop_lat and stop_lon)
+
+- Fields not retrievable via GTFS/GTFS-RT:
+	- SIRI Source/SourceType (default "other"). Possible values from SIRI: directReport, email, phone, fax, post, feed, radio, tv, web, pager, text, other.
+	- SIRI Source/AgentReference (company that provided the data)
+	- SIRI Progress (closed, closing, draft, open, pendingApproval, published)
+	- SIRI Period (StartTime/EndTime to specify the start/end date/time of the event's consequences) inside Consequence
+	- SIRI Delays (indicates whether the event causes delays, composed of DelayType for the type (delays, delaysOfUncertainDuration, longDelays, veryLongDelays) and Delay for the duration of the delay) inside Consequences -> something about whether the event causes delays can be extracted from the Effect enum. Delay can be populated in TripUpdate, but it would require cross-referencing multiple GTFS-RT messages, and it does not always seem possible to determine if a delay in TripUpdate is associated with a given Alert.
+	- SIRI Boarding (ArrivalBoarding/DepartureBoarding enumerations to specify whether the event prevents passengers from boarding/alighting the vehicle) inside Consequence
+*#
+
+#set($operator_file_ref = $map.feed_id.toLowerCase())
+#set ($header = $reader.getDataframe('{  
+    "iterator": "$.header",  
+    "paths": {  
+        "timestamp": "timestamp", 
+    }  
+}')[0])
+
+#* TODO Handle multiple active periods for the event. To be checked how to do it in SIRI. *#
+#set ($entities = $reader.getDataframe('{  
+    "iterator": "$.entity[*]",  
+    "paths": {  
+        "id": "id",  
+        "effect":"alert.effect",  
+        "severityLevel":"alert.severityLevel", 
+		"cause":"alert.cause",
+		"activePeriodStart": "alert.activePeriod[0].start",
+        "activePeriodEnd": "alert.activePeriod[0].end",
+		"headerText": "alert.headerText[*]",
+		"descriptionText": "alert.descriptionText[*]",
+		"informedEntity": "alert.informedEntity[*]"
+    }  
+}'))
+
+####################
+##      MAPS      ##
+####################
+#set($alertCauseMap = {})
+#set($alertCauseMap["UNKNOWN_CAUSE"] = "unknown")
+#set($alertCauseMap["OTHER_CAUSE"] = "miscellaneous")
+#set($alertCauseMap["MAINTENANCE"] = "closedForMaintenance")
+#set($alertCauseMap["TECHNICAL_PROBLEM"] = "technicalProblem")
+#set($alertCauseMap["DEMONSTRATION"] = "demonstration")
+#set($alertCauseMap["ACCIDENT"] = "accident")
+#set($alertCauseMap["HOLIDAY"] = "holiday")
+#set($alertCauseMap["WEATHER"] = "poorWeather")
+#set($alertCauseMap["CONSTRUCTION"] = "constructionWork")
+#set($alertCauseMap["POLICE_ACTIVITY"] = "policeActivity")
+#set($alertCauseMap["MEDICAL_EMERGENCY"] = "emergencyService")
+#set($alertCauseMap["STRIKE"] = "march")
+#####
+#set($severityMap = {})
+#set($severityMap["UNKNOWN_SEVERITY"] = "unknown")
+#set($severityMap["SEVERE"] = "severe")
+#set($severityMap["INFO"] = "noImpact")
+#set($severityMap["WARNING"] = "slight")
+#####
+
+####################
+## SIRI METADATA ##
+####################
+#set ($countryCode = "IT" )
+#if ($map.country_code) 
+    #set ($countryCode = $map.country_code )
+#end
+#if($map.local_code)
+    #set ($localCode = $functions.getRegionCode($map.local_code))
+#else
+    ERROR: "Provide [local_code] in the configuration map."
+#end
+
+#if ($map.feed_id)
+    #set ($feed_id = $map.feed_id)
+#else
+    ERROR: "Provide [feed_id] in the configuration map."
+#end
+
+#if($map.subscriber_ref)
+	#set($subscriber_ref = $map.subscriber_ref)
+#else
+	#set($subscriber_ref = "NAP")
+#end
+
+#if($map.subscription_ref)
+	#set($subscription_ref = $map.subscription_ref)
+#else
+	#set($subscription_ref = "0001")
+#end
+
+####################
+## Default Values ##
+####################
+#if ($map.producer_ref)
+    #set($producer_ref = $map.producer_ref)
+#else
+    #set($producer_ref = $countryCode + ":" + $localCode + "-RAP")
+#end
+
+#if ($header.timestamp)
+	#set ($response_timestamp = $header.timestamp)
+#else
+	#set ($response_timestamp = $functions.getCurrentUnixTimestamp())
+#end
+#set($response_timestamp_iso = $functions.unixDateToISO($response_timestamp))
+#set($response_message_identifier = $feed_id + ":SX:" + $response_timestamp)
+
+####################
+##   GTFS Inputs  ##
+####################
+#set ($routes = [])
+#set ($stops = [])
+#if($map.enrich_with_gtfs)
+	#set ($routes = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/routes.txt"))	
+	#set ($stops = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/stops.txt"))
+#end
+#set ($mRoutesById = $functions.getMap($routes, "route_id"))
+#set ($mStopById = $functions.getMap($stops, "stop_id"))
+
+<Siri xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.siri.org.uk/siri ../xsd/siri.xsd" xmlns="http://www.siri.org.uk/siri" version="2.1">
+	<ServiceDelivery>
+		<ResponseTimestamp>$response_timestamp_iso</ResponseTimestamp>
+		<ProducerRef>$producer_ref</ProducerRef>
+		<ResponseMessageIdentifier>$response_message_identifier</ResponseMessageIdentifier>
+		<SituationExchangeDelivery>
+			<ResponseTimestamp>$response_timestamp_iso</ResponseTimestamp>
+			<SubscriberRef>$subscriber_ref</SubscriberRef>
+			<SubscriptionRef>$subscription_ref</SubscriptionRef>
+			<Situations>
+				#foreach($al in $entities)
+				<PtSituationElement>
+					<CreationTime>$response_timestamp_iso</CreationTime>
+					<CountryRef>$countryCode.toLowerCase()</CountryRef>
+					<ParticipantRef>$producer_ref</ParticipantRef>
+					<SituationNumber>$al.id</SituationNumber>
+					<Source>
+						<Country>$countryCode</Country>
+						<SourceType>other</SourceType>
+					</Source>
+					#if($al.activePeriodStart || $al.activePeriodEnd)
+					<ValidityPeriod>
+						#if($al.activePeriodStart)
+						<StartTime>$functions.unixDateToISO($al.activePeriodStart)</StartTime>
+						#end
+						#if($al.activePeriodEnd)
+						<EndTime>$functions.unixDateToISO($al.activePeriodEnd)</EndTime>
+						#end
+					</ValidityPeriod>
+					#end
+					#if($al.cause)
+					<AlertCause>$alertCauseMap[$al.cause]</AlertCause>
+					#end
+					#set($headerTextsReader = $functions.getJSONReaderFromString($al.headerText))
+					#set($headerTexts = $headerTextsReader.getDataframe('{  
+						"iterator": "$.[*]",  
+						"paths": {
+							"text": "text",  
+							"language": "language"
+						}
+					}'))
+					#if($al.headerText)
+					#foreach($ht in $headerTexts)
+					#if($ht.text)
+					<Summary xml:lang="$ht.language.toUpperCase()">$functions.escapeXml($ht.text)</Summary>
+					#end
+					#end
+					#end
+					#set($descriptionTextsReader = $functions.getJSONReaderFromString($al.descriptionText))
+					#set($descriptionTexts = $descriptionTextsReader.getDataframe('{  
+						"iterator": "$.[*]",  
+						"paths": {
+							"text": "text",  
+							"language": "language"
+						}
+					}'))
+					#if($al.descriptionText)
+					#foreach($dt in $descriptionTexts)
+					#if($dt.text)
+					<Description xml:lang="$dt.language.toUpperCase()">$functions.escapeXml($dt.text)</Description>
+					#end
+					#end
+					#end
+					#set($informedEntitiesReader = $functions.getJSONReaderFromString($al.informedEntity))
+					#set($informedEntities = $informedEntitiesReader.getDataframe('{  
+						"iterator": "$.[*]",  
+						"paths": {
+							"routeId": "routeId",  
+							"stopId": "stopId", 
+							"tripId": "trip.tripId",
+							"tripStartDate": "trip.startDate",
+							"agencyId": "agencyId"
+						}
+					}'))
+					<Affects>
+						#set($distinctAgencyIds = [])
+						#foreach($ie in $informedEntities)
+							#set($agency_id = "")
+							#if($ie.agencyId)
+								#set($agency_id = $ie.agencyId)
+							#elseif($ie.routeId)
+								#set($route = $mRoutesById.get($ie.routeId))
+								#if($route && $route.agency_id)
+									#set($agency_id = $route.agency_id)
+								#end
+							#end
+							#if($agency_id && !$distinctAgencyIds.contains($agency_id))
+								#set($foo = $distinctAgencyIds.add($agency_id))
+							#end
+						#end
+						#if(!$distinctAgencyIds.isEmpty())
+						<Operators>
+							#foreach($agency_id in $distinctAgencyIds)
+								#set($vat_key = $agency_id + "_vat")
+								#if($map[$vat_key])
+									#set($agencyTechnicalIdentifier = $map[$vat_key])
+								#else
+									#set($agencyTechnicalIdentifier = $agency_id)
+								#end
+								<AffectedOperator>
+									<OperatorRef>$countryCode:$localCode:Operator:$feed_id:$agencyTechnicalIdentifier</OperatorRef>
+								</AffectedOperator>
+							#end
+						</Operators>
+						#end
+						#set($hasRouteId = false)
+						#foreach($ie in $informedEntities)
+							#if($ie.routeId)
+								#set($hasRouteId = true)
+								#break
+							#end
+						#end
+						#if($hasRouteId)
+						<Networks>			
+							#foreach($ie in $informedEntities)
+							#if($ie.routeId)
+							<AffectedNetwork>
+								<AffectedLine>
+									<LineRef>$countryCode:$localCode:Line:$feed_id:$ie.routeId</LineRef>
+								</AffectedLine>
+							</AffectedNetwork>
+							#end
+							#end
+						</Networks>
+						#end
+						#set($hasStopId = false)
+						#foreach($ie in $informedEntities)
+							#if($ie.stopId)
+								#set($hasStopId = true)
+								#break
+							#end
+						#end
+						#if($hasStopId)
+						<StopPoints>
+							#foreach($ie in $informedEntities)
+							#if($ie.stopId)
+							<AffectedStopPoint>
+								<StopPointRef>$countryCode:$localCode:ScheduledStopPoint:$feed_id:$ie.stopId</StopPointRef>
+								#set($stop = $mStopById.get($ie.stopId))
+								#if($stop)
+								#if($stop.stop_name)
+								<StopPointName>$stop.stop_name</StopPointName>
+								#end
+								#if($stop.stop_lat && $stop.stop_lon)
+								<Location>
+									<Longitude>$stop.stop_lon</Longitude>
+									<Latitude>$stop.stop_lat</Latitude>
+								</Location>
+								#end
+								#end
+							</AffectedStopPoint>
+							#end
+							#end
+						</StopPoints>
+						#end
+						#set($hasTripId = false)
+						#foreach($ie in $informedEntities)
+							#if($ie.tripId)
+								#set($hasTripId = true)
+								#break
+							#end
+						#end
+						#if($hasTripId)
+						<VehicleJourneys>
+							#foreach($ie in $informedEntities)
+							#if($ie.tripId)
+							<AffectedVehicleJourney>
+								<FramedVehicleJourneyRef>
+								#if($ie.tripStartDate)
+									<DataFrameRef>$functions.unixDateToISO($ie.tripStartDate)</DataFrameRef>
+								#end
+									<DatedVehicleJourneyRef>$countryCode:$localCode:ServiceJourney:$feed_id:$ie.tripId</DatedVehicleJourneyRef>
+								</FramedVehicleJourneyRef>
+							</AffectedVehicleJourney>
+							#end
+							#end
+						</VehicleJourneys>
+						#end
+					</Affects>
+					#if($al.severityLevel)
+					<Consequences>
+						<Consequence>
+							<Severity>$severityMap[$al.severityLevel]</Severity>
+						</Consequence>
+					</Consequences>
+					#end
+				</PtSituationElement>
+				#end
+			</Situations>
+		</SituationExchangeDelivery>
+	</ServiceDelivery>
+</Siri>

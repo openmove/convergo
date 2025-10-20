@@ -1,0 +1,183 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+	<groupId>com.cefriel</groupId>
+	<artifactId>convergo</artifactId>
+	<version>1.0.0</version>
+	<name>Convergo</name>
+	<description>Implements Camel pipelines to convert GTFS/GTFS-RT data to NeTEx/SIRI italian profiles using Chimera</description>
+  
+	<properties>
+		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+		<project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+		<chimera.version>4.5.2</chimera.version>
+		<mainClass>com.cefriel.chimera.camel.CamelMain</mainClass>	
+	</properties>
+	
+ 	<dependencyManagement>
+		<dependencies>		
+  			<!-- Camel BOM -->
+	  		<dependency>
+			    <groupId>org.apache.camel</groupId>
+			    <artifactId>camel-bom</artifactId>
+			    <version>4.4.1</version>
+			    <scope>import</scope>
+			    <type>pom</type>
+			</dependency>	
+			<!-- Chimera BOM-->
+			<dependency>
+				<groupId>com.cefriel</groupId>
+				<artifactId>chimera</artifactId>
+				<version>${chimera.version}</version>
+				<scope>import</scope>
+				<type>pom</type>
+			</dependency> 
+    	</dependencies>
+	</dependencyManagement>
+	
+	<dependencies>
+		<!-- Enabling usage of camel-core -->
+		<dependency>
+			<groupId>org.apache.camel</groupId>
+			<artifactId>camel-core</artifactId>
+	    </dependency>	    
+     	<!-- Enabling usage of camel-main to bootstrap camel -->
+    	<dependency>
+			<groupId>org.apache.camel</groupId>
+      		<artifactId>camel-main</artifactId>
+    	</dependency>
+    	<!-- Enabling usage of camel-http -->
+		<dependency>
+		    <groupId>org.apache.camel</groupId>
+		    <artifactId>camel-http</artifactId>    
+		</dependency>  
+		<!-- Enable usage of camel timer component-->
+		<dependency>
+		    <groupId>org.apache.camel</groupId>
+		    <artifactId>camel-timer</artifactId>
+	    </dependency> 
+		<!-- Enable usage of camel log component-->
+		<dependency>
+		    <groupId>org.apache.camel</groupId>
+		    <artifactId>camel-log</artifactId>
+		</dependency>				 	
+		<!-- Enable usage of Protocol Buffers - Google’s data interchange format-->
+		<dependency>
+			<groupId>org.apache.camel</groupId>
+		 	 <artifactId>camel-protobuf</artifactId>
+		</dependency>
+		<!--Enabling usage of jetty component for creating a standalone rest service-->
+		<dependency>
+		    <groupId>org.apache.camel</groupId>
+		    <artifactId>camel-jetty</artifactId>
+		</dependency>
+		<!--Required for using jetty component with camel 4.x.x-->
+		<dependency>
+		    <groupId>org.eclipse.jetty.http2</groupId>
+		    <artifactId>jetty-http2-hpack</artifactId>
+		    <version>12.0.6</version>
+		</dependency>
+		<!-- To enable swagger openapi rest documentation -->
+		<dependency>
+		    <groupId>org.apache.camel</groupId>
+		    <artifactId>camel-openapi-java</artifactId>   
+		</dependency>
+		<!-- To enable usage of zip component -->
+		<dependency>
+		  <groupId>org.apache.camel</groupId>
+		  <artifactId>camel-zipfile</artifactId>
+		</dependency>
+		<!-- Fix Commons-lang3 version | TODO Check Chimera https://lists.apache.org/thread/zsv3gcfnxoqc3dmgl1zn9jm3nhv0phm5 -->
+		<dependency>
+			<groupId>org.apache.commons</groupId>
+			<artifactId>commons-lang3</artifactId>
+			<version>3.17.0</version>
+		</dependency>
+		<!-- Enable usage of chimera and mapping template-->
+	    <dependency>
+			<groupId>com.cefriel</groupId>
+			<artifactId>camel-chimera-graph</artifactId>			
+	    </dependency>	
+	    <dependency>
+			<groupId>com.cefriel</groupId>
+			<artifactId>camel-chimera-mapping-template</artifactId>
+	    </dependency>
+
+		<!-- Enable usage of gtfs-realtime-bindings classes-->
+		<dependency>
+		    <groupId>org.mobilitydata</groupId>
+		    <artifactId>gtfs-realtime-bindings</artifactId>
+		    <version>0.0.8</version>
+		</dependency>
+		<!-- Log dependencies -->
+		<dependency>
+		    <groupId>org.apache.logging.log4j</groupId>
+		    <artifactId>log4j-slf4j2-impl</artifactId>
+		    <version>2.24.3</version>
+		</dependency>
+		<dependency>
+		    <groupId>org.slf4j</groupId>
+		    <artifactId>slf4j-api</artifactId>
+		    <version>2.0.17</version>
+		</dependency>
+
+	</dependencies>	
+	<build>
+    	<defaultGoal>install</defaultGoal>
+    	<plugins>
+			<plugin>
+		        <groupId>org.apache.maven.plugins</groupId>
+		        <artifactId>maven-compiler-plugin</artifactId>
+		        <version>3.10.1</version>
+		        <configuration>
+					<release>17</release>
+				</configuration>
+			</plugin>		      
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+		        <artifactId>maven-resources-plugin</artifactId>
+		        <version>3.2.0</version>
+		        <configuration>
+					<encoding>UTF-8</encoding>
+		        </configuration>
+			</plugin>
+
+		    <!-- Allows to run the app with the command 'java -jar [Application Name].jar' -->
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+			    <artifactId>maven-shade-plugin</artifactId>
+			    <version>3.2.1</version>
+			    <executions>
+					<execution>
+			            <phase>package</phase>
+			            <goals>
+			                <goal>shade</goal>
+			            </goals>
+			            <configuration>
+			                <shadedArtifactAttached>true</shadedArtifactAttached>
+			                <shadedClassifierName>executable-jar</shadedClassifierName>
+			                <finalName>convergo</finalName>
+			                <transformers>
+			                    <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+			                        <mainClass>com.cefriel.convergo.CamelMain</mainClass>
+			                    </transformer>
+			                    <transformer implementation="org.apache.maven.plugins.shade.resource.AppendingTransformer">
+			                        <resource>META-INF/services/org/apache/camel/TypeConverterLoader</resource>
+			                    </transformer>
+			                </transformers>
+			                <filters>
+						        <filter>
+						            <artifact>*:*</artifact>
+						            <excludes>
+						                <exclude>META-INF/*.SF</exclude>
+						                <exclude>META-INF/*.DSA</exclude>
+						                <exclude>META-INF/*.RSA</exclude>
+						            </excludes>
+						        </filter>
+						    </filters>
+			            </configuration>
+			        </execution>
+			    </executions>
+			</plugin>      
+    	</plugins>
+	</build>
+</project>

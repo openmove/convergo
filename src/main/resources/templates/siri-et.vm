@@ -1,0 +1,296 @@
+<?xml version="1.0" encoding="utf-8"?>
+#* General Transit Feed Specification Reference - REALTIME (GTFS-RT)
+SIRI-ET maps to the TripUpdate message of GTFS-RT 
+
+- We handle date comparison to generate RecordedCall if departure/arrival time is in the past, and EstimatedCall if departure/arrival time is in the future.
+
+- Fields not populated but potentially retrievable from GTFS/GTFS-RT:
+	- [DONE] SIRI VisitNumber (GTFS stop_times.txt/stop_sequence)
+	- [DONE] SIRI StopPointName (GTFS stops.txt/stop_name)
+	- [DONE] SIRI PublishedLineName (GTFS routes.txt/route_short_name or route_long_name)
+	- [DONE] SIRI AimedArrivalTime (GTFS stop_times.txt/arrival_time)
+	- [DONE] SIRI AimedDepartureTime (stop_times.txt/departure_time)
+	- SIRI OccupancyPercentage cannot be directly extracted from TripUpdate. A possible alternative is mapping from discrete values (departureOccupancyStatus with values from the OccupancyPercentage enum) to a percentage. Since this is an experimental field in the specification and not available in the analyzed examples, we do not plan to map it.
+
+- Fields not mappable via GTFS/GTFS-RT:
+	- SIRI AlightingCount (number of passengers alighted after departure from the stop) 
+	- SIRI BoardingCount (number of passengers boarded after departure from the stop)
+	- SIRI OnboardCount (number of passengers onboard after departure from the stop)
+	- SIRI PushchairsOnboardCount (number of foldable seats used after departure from the stop)
+	- SIRI WheelchairsOnboardCount (number of wheelchair spaces used after departure from the stop)
+	- SIRI TotalNumberOfReservedSeats (number of reserved seats used after departure from the stop)
+*#
+#set($operator_file_ref = $map.feed_id.toLowerCase())
+#set ($header = $reader.getDataframe('{  
+    "iterator": "$.header",  
+    "paths": {  
+        "timestamp": "timestamp", 
+    }  
+}')[0])
+
+#set ($entities = $reader.getDataframe('{  
+    "iterator": "$.entity[*]",  
+    "paths": {  
+        "id": "id",  
+        "timestamp":"tripUpdate.timestamp",  
+        "tripId":"tripUpdate.trip.tripId",  
+        "routeId":"tripUpdate.trip.routeId",  
+		"tripStartTime": "tripUpdate.trip.startTime",
+        "tripStartDate": "tripUpdate.trip.startDate",
+        "directionId":"tripUpdate.trip.directionId",  
+        "stopTimeUpdate": "tripUpdate.stopTimeUpdate[*]",
+		"vehicleId":"tripUpdate.vehicle.id",
+		"licensePlate":"tripUpdate.vehicle.licensePlate" 
+    }  
+}'))
+
+####################
+## SIRI METADATA ##
+####################
+#set ($countryCode = "IT")
+#if ($map.country_code) 
+    #set ($countryCode = $map.country_code)
+#end
+#if($map.local_code)
+    #set ($localCode = $functions.getRegionCode($map.local_code))
+#else
+    ERROR: "Provide [local_code] in the configuration map."
+#end
+
+#if ($map.feed_id)
+    #set ($feed_id = $map.feed_id)
+#else
+    ERROR: "Provide [feed_id] in the configuration map."
+#end
+
+#if($map.subscriber_ref)
+	#set($subscriber_ref = $map.subscriber_ref)
+#else
+	#set($subscriber_ref = "NAP")
+#end
+
+#if($map.subscription_ref)
+	#set($subscription_ref = $map.subscription_ref)
+#else
+	#set($subscription_ref = "0001")
+#end
+
+####################
+## Default Values ##
+####################
+#if ($map.producer_ref)
+    #set($producer_ref = $map.producer_ref)
+#else
+    #set($producer_ref = $countryCode + ":ET:" + $localCode + "-RAP")
+#end
+
+#if ($header.timestamp)
+	#set ($response_timestamp = $header.timestamp)
+#else
+	#set ($response_timestamp = $functions.getCurrentUnixTimestamp())
+#end
+#set($response_timestamp_iso = $functions.unixDateToISO($response_timestamp))
+#set($response_message_identifier = $feed_id + ":" + $response_timestamp)
+
+####################
+##   GTFS Inputs  ##
+####################
+#set ($routes = [])
+#set ($stops = [])
+#set ($trips = [])
+#set ($stopTimes = [])
+#if($map.enrich_with_gtfs)
+	#set ($routes = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/routes.txt"))	
+	#set ($stops = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/stops.txt"))
+	#set ($trips = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/trips.txt"))
+	#set ($stopTimes = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/stop_times.txt"))
+#end
+#set ($mRoutesById = $functions.getMap($routes, "route_id"))
+#set ($mStopById = $functions.getMap($stops, "stop_id"))
+#set ($mTripById = $functions.getMap($stops, "trip_id"))
+#set ($lmStopTimesByTrip = $functions.getListMap($stopTimes, "trip_id"))
+
+####################
+##      MACRO     ##
+####################
+
+#macro(call $tu $stu)
+	#set($stop_sequence = "")
+	#set($visit_number = 0)
+	#set($stop_aimed_arrival_time = "")
+	#set($stop_aimed_departure_time = "")
+  #if($stu.stopId && $mStopById.containsKey($stu.stopId))
+		<StopPointRef>$countryCode:$localCode:ScheduledStopPoint:$feed_id:$stu.stopId</StopPointRef>
+		#set($stop = $mStopById.get($stu.stopId))
+		#if($stop.stop_name)
+		<StopPointName>$stop.stop_name</StopPointName>
+		#end
+		#if($tu.tripId)
+			#set($stop_times = $lmStopTimesByTrip.get($tu.tripId))
+			#foreach($st in $stop_times)
+				#if($st.stop_id == $stu.stopId)
+					#set($visit_number = $visit_number + 1)
+					#set($stop_sequence = $st.stop_sequence)
+					#* setDateWithTime: adds date and handles NeTEx offset *#
+					#if($stu.arrivalTime)
+            			#set($stop_aimed_arrival_time = $functions.setDateWithTime($stu.arrivalTime, $st.arrival_time))
+          			#end
+					#if($stu.departureTime)
+						#set($stop_aimed_departure_time = $functions.setDateWithTime($stu.departureTime, $st.departure_time))
+					#end
+				#end
+				#if($stu.stopSequence)
+					#if($st.stop_sequence == $stu.stopSequence)
+						#break
+					#end
+				#end
+			#end
+		#end
+	#end
+	#if($stu.stopSequence)
+	<Order>$stu.stopSequence</Order>
+	#elseif($stop_sequence)
+	<Order>$stop_sequence</Order>
+	#end
+	#if($visit_number > 0)
+		<VisitNumber>$visit_number</VisitNumber>
+	#else
+		<VisitNumber>1</VisitNumber>
+	#end
+	#if($stop_aimed_arrival_time)
+	<AimedArrivalTime>$stop_aimed_arrival_time</AimedArrivalTime>
+	#end
+	#if($stop_aimed_departure_time)
+	<AimedDepartureTime>$stop_aimed_departure_time</AimedDepartureTime>
+	#end
+#end
+
+<Siri xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.siri.org.uk/siri ../xsd/siri.xsd" xmlns="http://www.siri.org.uk/siri" version="2.1">
+	<ServiceDelivery>
+		<ResponseTimestamp>$response_timestamp_iso</ResponseTimestamp>
+		<ProducerRef>$producer_ref</ProducerRef>
+		<ResponseMessageIdentifier>$response_message_identifier</ResponseMessageIdentifier>
+		<EstimatedTimetableDelivery>
+			<ResponseTimestamp>$response_timestamp_iso</ResponseTimestamp>
+			<SubscriberRef>$subscriber_ref</SubscriberRef>
+			<SubscriptionRef>$subscription_ref</SubscriptionRef>
+			<EstimatedJourneyVersionFrame>
+				#foreach($tu in $entities)
+				#set($route = "")
+				#if($tu.timestamp)
+				<RecordedAtTime>$functions.unixDateToISO($tu.timestamp)</RecordedAtTime>
+				#else
+				<RecordedAtTime>$response_timestamp_iso</RecordedAtTime>
+				#end
+				<EstimatedVehicleJourney>
+				  	#set($agency_id = $feed_id)
+					#if($tu.routeId)
+					<LineRef>$countryCode:$localCode:Line:$feed_id:$tu.routeId</LineRef>
+					#set($route = $mRoutesById.get($tu.routeId))
+					#if($route && $route.agency_id)
+						#set($agency_id = $route.agency_id)
+					#end
+					#end
+					#set($vat_key = $agency_id + "_vat")
+					#if($map[$vat_key])
+						#set($agencyTechnicalIdentifier = $map[$vat_key])
+					#else
+						#set($agencyTechnicalIdentifier = $agency_id)
+					#end
+					#if($tu.directionId)
+					<DirectionRef>$functions.getDirection($tu.directionId)</DirectionRef>
+					#end
+					<FramedVehicleJourneyRef>
+						#if($tu.tripStartDate)
+						<DataFrameRef>$functions.getFormattedDateWithTimeZone($tu.tripStartDate,false)</DataFrameRef>
+						#end
+						#if($tu.tripId)
+						<DatedVehicleJourneyRef>$countryCode:$localCode:ServiceJourney:$feed_id:$tu.tripId</DatedVehicleJourneyRef>
+						#end
+					</FramedVehicleJourneyRef>
+					#if($tu.tripId)
+					<JourneyPatternRef>$countryCode:$localCode:ServiceJourneyPattern:$feed_id:$tu.tripId</JourneyPatternRef>
+					#end
+					#set($route = "")
+					#set($trip = "")
+					#if($tu.routeId)
+						#set($route = $mRoutesById.get($tu.routeId))
+					#elseif($tu.tripId)
+						#set($trip = $mTripById.get($tu.tripId))
+						#if($trip)
+							#set($route = $mRoutesById.get( $trip.route_id))
+						#end
+					#end
+					#if($route)
+					#if($route.route_short_name)
+					<PublishedLineName>$route.route_short_name</PublishedLineName>
+					#elseif($route.route_long_name)
+					<PublishedLineName>$route.route_long_name</PublishedLineName>
+					#end
+					#end
+					#* If no route_id or agency_id is provided, use the feed_id as operator reference *#
+					<OperatorRef>$countryCode:$localCode:Operator:$feed_id:$agencyTechnicalIdentifier</OperatorRef>
+					#if($tu.vehicleId)
+					<VehicleRef>$countryCode:$localCode:Vehicle:$tu.vehicleId</VehicleRef>
+					#elseif($tu.licensePlate)
+					<VehicleRef>$countryCode:$localCode:Vehicle:$tu.licensePlate</VehicleRef>
+					#end
+					#set($stopTimeUpdatesReader = $functions.getJSONReaderFromString($tu.stopTimeUpdate))
+					#set($stopTimeUpdates = $stopTimeUpdatesReader.getDataframe('{  
+						"iterator": "$.[*]",  
+						"paths": {
+							"stopSequence": "stopSequence",  
+							"stopId": "stopId",  
+							"departureTime": "departure.time",  
+							"departureDelay": "departure.delay",  
+							"arrivalTime": "arrival.time",  
+							"arrivalDelay": "arrival.delay",
+							"departureOccupancyStatus": "departureOccupancyStatus"
+						}
+					}'))
+					#* TODO departure/arrival delays not used by SIRI italian profile *#
+					#if($tu.timestamp)
+					#set($tripUpdateTimestamp = $number.toNumber($tu.timestamp))
+					#else
+					#set($tripUpdateTimestamp = $number.toNumber($response_timestamp))
+					#end
+					<RecordedCalls>
+						#foreach($stu in $stopTimeUpdates)
+						#set($departureTimestamp = $number.toNumber($stu.departureTime))
+						#set($arrivalTimestamp = $number.toNumber($stu.arrivalTime))
+						#if(($departureTimestamp && $tripUpdateTimestamp >= $departureTimestamp) || ($arrivalTimestamp && $tripUpdateTimestamp >= $arrivalTimestamp))
+						<RecordedCall>
+							#call($tu $stu)
+							#if($stu.arrivalTime)
+							<ActualArrivalTime>$functions.unixDateToISO($stu.arrivalTime)</ActualArrivalTime>
+							#end
+							#if($stu.departureTime)
+							<ActualDepartureTime>$functions.unixDateToISO($stu.departureTime)</ActualDepartureTime>
+							#end
+						</RecordedCall>
+						#end
+						#end
+					</RecordedCalls>
+					<EstimatedCalls>
+						#foreach($stu in $stopTimeUpdates)
+						#set($departureTimestamp = $number.toNumber($stu.departureTime))
+						#set($arrivalTimestamp = $number.toNumber($stu.arrivalTime))
+						#if(($departureTimestamp && $tripUpdateTimestamp < $departureTimestamp) || ($arrivalTimestamp && $tripUpdateTimestamp < $arrivalTimestamp))
+						<EstimatedCall>
+							#call($tu $stu)	
+							#if($stu.arrivalTime)				
+							<ExpectedArrivalTime>$functions.unixDateToISO($stu.arrivalTime)</ExpectedArrivalTime>
+							#end
+							#if($stu.departureTime)
+							<ExpectedDepartureTime>$functions.unixDateToISO($stu.departureTime)</ExpectedDepartureTime>
+							#end
+						</EstimatedCall>
+						#end
+						#end
+					</EstimatedCalls>
+				</EstimatedVehicleJourney>
+				#end
+			</EstimatedJourneyVersionFrame>
+		</EstimatedTimetableDelivery>
+	</ServiceDelivery>
+</Siri>

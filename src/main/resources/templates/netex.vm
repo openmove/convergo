@@ -1,0 +1,1667 @@
+#* General Transit Feed Specification Reference - SCHEDULE (GTFS)
+
+- feed_info.txt -> Covered 
+- agency.txt -> Covered 
+- stops.txt -> Covered 
+- routes.txt -> Covered 
+- trips.txt -> Covered 
+- stop_times.txt -> Covered 
+- calendar.txt -> Covered 
+- calendar_dates.txt -> Covered
+- shapes.txt -> Covered
+- levels.txt -> Covered
+- transfers.txt -> Covered
+- fare_attributes.txt -> Fares L1 -> Covered
+- fare_rules.txt -> Fares L1 -> Covered
+- pathways.txt -> Covered
+
+NOTES: 
+  field       = Required
+  *field*     = Optional
+  **field**   = Recommended
+  ?field?     = Conditional (Required or Recommended or Forbidden) check https://gtfs.org/documentation/schedule/reference/ for more details on that fields
+*#
+
+#set($operator_file_ref = $map.feed_id.toLowerCase())
+
+#if($map.routeParameter)
+    #set($routeParameter = $map.routeParameter)
+    #set($routesToBeFiltered = [])
+    #set($foo = $routesToBeFiltered.add($routeParameter))
+#end
+
+#* VARIABILI DI SPLIT *#
+#set($addServiceCalendarFrame = "true")
+#if($map.addServiceCalendarFrame && $map.addServiceCalendarFrame.toLowerCase() == "false")
+    #set($addServiceCalendarFrame = "")
+#end
+#set($addResourceFrame = "true")
+#if($map.addResourceFrame && $map.addResourceFrame.toLowerCase() == "false")
+    #set($addResourceFrame = "")
+#end
+#set($addSiteFrame = "true")
+#if($map.addSiteFrame && $map.addSiteFrame.toLowerCase() == "false")
+    #set($addSiteFrame = "")
+#end
+#set($addServiceFrame = "true")
+#if($map.addServiceFrame && $map.addServiceFrame.toLowerCase() == "false")
+    #set($addServiceFrame = "")
+#end
+#set($addTimeTableFrame = "true")
+#if($map.addTimeTableFrame && $map.addTimeTableFrame.toLowerCase() == "false")
+    #set($addTimeTableFrame = "")
+#end
+#set($addFareFrame = "true")
+#if($map.addFareFrame && $map.addFareFrame.toLowerCase() == "false")
+    #set($addFareFrame = "")
+#end
+
+#*
+FEED_INFO
+feed_info fields = [feed_publisher_name - feed_publisher_url - feed_lang - *default_lang* - **feed_start_date** - **feed_end_date** -
+                   **feed_version** - *feed_contact_email* - *feed_contact_url*]
+*#
+#set ($feedInfos = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/feed_info.txt"))
+#if($feedInfos && !$feedInfos.isEmpty())
+    #set ($feedInfo = $feedInfos[0])
+    #if($feedInfo.feed_start_date)
+        #set ($start_date = $functions.getFormattedDateWithTimeZone($feedInfo.feed_start_date,false))
+    #end
+    #if($feedInfo.feed_end_date)
+        #set ($end_date = $functions.getFormattedDateWithTimeZone($feedInfo.feed_end_date,true))
+    #end
+#else
+    #set ($feedInfo = {})
+#end
+
+#*
+AGENCY
+agency fields: [?agency_id? - agency_name - agency_url - agency_timezone - *agency_lang* - *agency_phone* - *agency_fare_url* - *agency_email*]
+*#
+#set ($agencies = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/agency.txt"))
+#foreach($agency in $agencies)
+    #set($vat_key = $agency.agency_id + "_vat")
+    #if($map[$vat_key])
+        #set($agency.technical_identifier = $map[$vat_key])
+    #else
+        #set($agency.technical_identifier = $agency.agency_id)
+    #end
+    #set($organisation_type_key = $agency.agency_id + "_organisation_type")
+    #if($map[$organisation_type_key])
+        #set($agency.agency_organisation_type = $map[$organisation_type_key])
+    #else
+        #set($agency.agency_organisation_type = "operator")
+    #end
+#end
+#set($mAgencies = $functions.getMap($agencies, "agency_id"))
+
+#*
+STOPS
+stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_desc* - ?stop_lat? - ?stop_lon? - *zone_id* - *stop_url* -
+               *location_type* - ?parent_station? - *stop_timezone* - *wheelchair_boarding* - *level_id* - *platform_code*]
+*#
+#set ($stops = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/stops.txt"))
+#set ($mStopById = $functions.getMap($stops, "stop_id"))
+#* Map stops by parent_station to retrieve entities within a station *#
+#set ($lmStopByParentStation = $functions.getListMap($stops, "parent_station"))
+
+#set($transportModeMap = {
+                            "0":"tram",
+                            "1":"metro",
+                            "2":"rail",
+                            "3":"bus",
+                            "4":"ferry",
+                            "5":"cableway",
+                            "6":"lift",
+                            "7":"funicular",
+                            "11":"trolleyBus"
+})
+#set ($stopPlaceTypeMap = {
+                            "tram":"onstreetTram",
+                            "metro":"metroStation",
+                            "rail":"railStation",
+                            "bus":"onstreetBus",
+                            "ferry":"ferryStop",
+                            "cableway":"ferryPort",
+                            "lift":"liftStation",
+                            "funicular":"liftStation",
+                            "trolleyBus":"onstreetBus"
+})
+#set ($quayTypeMap = {
+                        "tram":"tramStop",
+                        "metro":"metroPlatform",
+                        "rail":"railPlatform",
+                        "bus":"busPlatform",
+                        "ferry":"ferryLanding",
+                        "cableway":"telecabinePlatform",
+                        "lift":"other",
+                        "funicular":"telecabinePlatform",
+                        "trolleyBus":"busPlatform"
+})
+
+#if($addServiceCalendarFrame)
+    #*
+    CALENDAR_DATES
+    calendar_dates fields = [service_id - date - exception_type]
+    *#
+
+    #set ($calendarDates = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/calendar_dates.txt"))
+    #set ($lmCalendarDates = $functions.getListMap($calendarDates, "service_id"))
+
+    #* Extract the calendar start_date/end_date in case calendar.txt is not present *#
+    #set ($calendarStartDate = "")
+    #set ($calendarEndDate = "")
+
+    #foreach($entry in $calendarDates)
+        #* Extract calendar start_date/end_date *#
+        #if($calendarStartDate == "" || $number.toNumber($entry.date) < $number.toNumber($calendarStartDate) )
+            #set ($calendarStartDate = $entry.date)
+        #end
+
+        #if($calendarEndDate == "" || $number.toNumber($entry.date) > $number.toNumber($calendarEndDate))
+            #set($calendarEndDate = $entry.date)
+        #end
+    #end
+
+    #*
+    CALENDAR
+    calendar fields = [service_id - monday - tuesday - wednesday - thursday - friday - saturday - sunday - start_date - end_date]
+    *#
+    #set ($calendar = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/calendar.txt"))
+    #* Create a calendar day map with {key="service_id", value="list of the week days with value=1 in GTFS"}. This list is used in the <DaysOfWeek> tag. *#
+    #set ($mCalendarDays = {})
+    #* Create also calendarValidityBit map with {key="service_id", value="string of bits for operating days"}. This string is use in the <ValidDayBits> tag. *#
+    #set ($mCalendarValidityBits = {})
+    #foreach($entry in $calendar)
+        #* Fill calendar day map => {key="service_id", value="string containing sequence of day e.g. Monday Tuesday Wednesday..."} *#
+        #set ($calendarDaysList = "")
+        #if($entry.monday == 1) #set($calendarDaysList = "${calendarDaysList}Monday ") #end
+        #if($entry.tuesday == 1) #set($calendarDaysList = "${calendarDaysList}Tuesday ") #end
+        #if($entry.wednesday == 1) #set($calendarDaysList = "${calendarDaysList}Wednesday ") #end
+        #if($entry.thursday == 1) #set($calendarDaysList = "${calendarDaysList}Thursday ") #end
+        #if($entry.friday == 1) #set($calendarDaysList = "${calendarDaysList}Friday ") #end
+        #if($entry.saturday == 1) #set($calendarDaysList = "${calendarDaysList}Saturday ") #end
+        #if($entry.sunday == 1) #set($calendarDaysList = "${calendarDaysList}Sunday") #end
+        #set ($mCalendarDays[$entry.service_id] = $calendarDaysList.trim())
+
+        #* Fill calendar validity bits map => {key="service_id", value="string of bits 1111101010101..."} *#
+        #set ($calendarDayValidityBitList = [])
+        #set ($void = $calendarDayValidityBitList.add($entry.monday))
+        #set ($void = $calendarDayValidityBitList.add($entry.tuesday))
+        #set ($void = $calendarDayValidityBitList.add($entry.wednesday))
+        #set ($void = $calendarDayValidityBitList.add($entry.thursday))
+        #set ($void = $calendarDayValidityBitList.add($entry.friday))
+        #set ($void = $calendarDayValidityBitList.add($entry.saturday))
+        #set ($void = $calendarDayValidityBitList.add($entry.sunday))
+        #set ($mCalendarValidityBits[$entry.service_id]=$functions.getValidityBitSequence($entry.service_id, $calendarDayValidityBitList, $entry.start_date, $entry.end_date, $lmCalendarDates[$entry.service_id]))
+
+        #* Extract calendar start_date/end_date *#
+        #if($calendarStartDate == "" || $number.toNumber($entry.start_date) < $number.toNumber($calendarStartDate) )
+            #set ($calendarStartDate = $entry.start_date)
+        #end
+
+        #if($calendarEndDate == "" || $number.toNumber($entry.end_date) > $number.toNumber($calendarEndDate))
+            #set($calendarEndDate = $entry.end_date)
+        #end
+
+        #* For start_date the 00:00:00 is added to the date to be compliant with GTFS (false boolean). *#
+        #set($start_date = $functions.getFormattedDateWithTimeZone($calendarStartDate, false))
+        #* For end_date the 23:59:59 is added to the date to be compliant with GTFS (true boolean). *#
+        #set($end_date = $functions.getFormattedDateWithTimeZone($calendarEndDate, true))
+    #end
+#end
+
+#if($addServiceFrame || $addTimeTableFrame)
+    #*
+    ROUTE
+    route fields = [route_id - ?agency_id? - ?route_short_name? - ?route_long_name? - *route_desc* - route_type - *route_url* - *route_color* -
+                *route_text_color* - *route_sort_order* - ?continuous_pickup? - ?continuous_drop_off? - ?network_id?]
+    *#
+    #set ($routes = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/routes.txt"))
+    #if($routesToBeFiltered)
+        #set ($routes = $functions.getFilteredDataframe($routes, "route_id", $routesToBeFiltered))
+    #end
+    #* Map routes by route_id to be used to retrieve the stop type (e.g. bus/rail/ecc... stop) *#
+    #set ($mRoutesById = $functions.getMap($routes, "route_id"))
+
+    #* Propagate agency technical identifier to the routes *#
+    #foreach($route in $routes)
+        #* If $route.agency_id is not set then a single agency in agency.txt is assumed. *#                    
+        #if(!$route.agency_id)
+            #set ($route.agency_id = $agencies[0].technical_identifier)
+        #else
+            #set ($agency = $mAgencies.get($route.agency_id))
+            #set ($route.agency_id = $agency.technical_identifier)
+        #end
+    #end
+#end
+
+#if($addServiceFrame || $addTimeTableFrame)
+    #*
+    TRIPS
+    trips fields = [route_id - service_id - trip_id - *trip_headsign* - *trip_short_name* - *direction_id* - *block_id* - ?shape_id? - *wheelchair_accessible* - *bikes_allowed*]
+    *#
+    #set ($trips = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/trips.txt"))
+    #if($routesToBeFiltered)
+        #set ($trips = $functions.getFilteredDataframe($trips, "route_id", $routesToBeFiltered))
+    #end
+    #* Map trips by trip_id to be used to retrieve the stop type (e.g. bus/rail/ecc... stop) *#
+    #set ($mTrips = $functions.getMap($trips, "trip_id"))
+    #* Map trips by shape_id *#
+    #set ($lmTripsByShape = $functions.getListMap($trips, "shape_id"))
+
+    #foreach($trip in $trips)
+        #set($trip.agency_id = $mRoutesById.get($trip.route_id).agency_id)
+    #end
+
+    #*
+    STOPS_TIMES
+    stopsTimes fields = [trip_id - ?arrival_time? - ?departure_time? - ?stop_id? - ?location_group_id? - ?location_id? - stop_sequence - *stop_headsign* - ?end_pickup_drop_off_window? - ?pickup_type? - ?drop_off_type? - ?continuous_pickup?  ?continuous_drop_off? - *shape_dist_traveled* - *timepoint* - *pickup_booking_rule_id* - *drop_off_booking_rule_id*]
+    *#
+    #set ($stopTimes = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/stop_times.txt"))
+    #if($routesToBeFiltered)
+        #set ($tripsToBeFiltered = $mTrips.keySet())
+        #set ($stopTimes = $functions.getFilteredDataframe($stopTimes, "trip_id", $tripsToBeFiltered))
+    #end
+    #* Map stop time by trip_id *#
+    #set ($lmStopTimesByTrip = $functions.getListMap($stopTimes, "trip_id"))
+    #* Sort stop times by stop_sequence *#
+    #foreach($tripId in $lmStopTimesByTrip.keySet())
+        #set($sortedStops = $functions.sortByKey($lmStopTimesByTrip[$tripId], "stop_sequence"))
+        #set($foo = $lmStopTimesByTrip.put($tripId, $sortedStops))
+    #end
+    #* Map stop time by stop_id to be used to retrieve the stop type (e.g. bus/rail/ecc... stop) *#
+    #set ($mStopTimesByStopId = $functions.getMap($stopTimes, "stop_id"))
+
+    #*
+    To retrieve transport mode for a Stop:
+        - get stop_id from stops.txt
+        - use stop_id in stop_times.txt to get trip_id
+        - use trip_id on trips.txt to get route_id
+        - use route_id on routes.txt to get route_type
+    Assumption: if different transport modes in the same place, different stops are defined in stops.txt.
+    *#
+    #foreach($stopTime in $stopTimes)
+        #set($tripRef = $stopTime.trip_id)
+        #if($tripRef)
+            #set($trip = $mTrips.get($tripRef))
+            #set($route_type = $mRoutesById.get($trip.route_id).route_type)
+            #set($stopTime.transport_mode = $transportModeMap[$route_type])
+            #set($trip.transport_mode = $stopTime.transport_mode)
+            #set($stop = $mStopById.get($stopTime.stop_id))
+            #set($stop.transport_mode = $stopTime.transport_mode)
+        #end
+    #end
+
+    #* Compute shape_dist_traveled for stop_times.txt if missing *#
+    #foreach($st in $stopTimes)
+        #if(!$st.shape_dist_traveled)
+            #set($tripId = $st.trip_id)
+            #set($tripStops = $lmStopTimesByTrip[$tripId])
+            #set($prevLat = 0)
+            #set($prevLon = 0)
+            #set($dist = 0)
+            #foreach($stopTime in $tripStops)
+                #set($stop = $mStopById.get($stopTime.stop_id))
+                #if($foreach.first)
+                    #set($stopTime.shape_dist_traveled = 0)
+                #else
+                    #* TODO Add parameter to $map to configure meters vs kilometers *#
+                    #set($d = $functions.calculateDistance($prevLat, $prevLon, $stop.stop_lat, $stop.stop_lon, true))
+                    #set($dist = $math.add($dist, $d))
+                    #set($stopTime.shape_dist_traveled = $dist)
+                #end
+                #set($prevLat = $stop.stop_lat)
+                #set($prevLon = $stop.stop_lon)
+            #end
+        #end
+    #end
+#end
+
+#if($addServiceFrame)
+    #*
+    SHAPES
+    shapes fields = [shape_id - shape_pt_lat - shape_pt_lon - shape_pt_sequence - *shape_dist_traveled*]
+    *#
+    #set ($shapes = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/shapes.txt"))
+    #if($routesToBeFiltered)
+        #set ($shapesToBeFiltered = $lmTripsByShape.keySet())
+        #set ($shapes = $functions.getFilteredDataframe($shapes, "shape_id", $shapesToBeFiltered))
+    #end
+    #set ($lmShapes = $functions.getListMap($shapes, "shape_id"))
+    #* Sort shape points by shape_pt_sequence *#
+    #foreach($shapeId in $lmShapes.keySet())
+        #set($sortedShapePoints = $functions.sortByKey($lmShapes[$shapeId], "shape_pt_sequence"))
+        #set($foo = $lmShapes.put($shapeId, $sortedShapePoints))
+    #end
+
+    #* Compute shape_dist_traveled for shapes.txt if missing *#
+    #foreach($shapeId in $lmShapes.keySet())
+        #set($points = $lmShapes[$shapeId])
+        #if(!$points[0].shape_dist_traveled)
+            #set($prevLat = 0)
+            #set($prevLon = 0)
+            #set($dist = 0)
+            #foreach($point in $points)
+                #if($foreach.first)
+                    #set($point.shape_dist_traveled = 0)
+                #else
+                    #* TODO Add parameter to $map to configure meters vs kilometers *#
+                    #set($d = $functions.calculateDistance($prevLat, $prevLon, $point.shape_pt_lat, $point.shape_pt_lon, true))
+                    #set($dist = $math.add($dist, $d))
+                    #set($point.shape_dist_traveled = $dist)
+                #end
+                #set($prevLat = $point.shape_pt_lat)
+                #set($prevLon = $point.shape_pt_lon)
+            #end
+        #end
+    #end
+#end
+
+#if($addTimeTableFrame)
+    #*
+    TRANSFERS
+    transfers fields = [?from_stop_id? - ?to_stop_id? - *from_route_id* - *to_route_id* - ?from_trip_id? - ?to_trip_id? - transfer_type - *min_transfer_time*]
+    *#
+    #set ($transfers = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/transfers.txt"))
+#end
+
+#if($addSiteFrame)
+    #*
+    LEVELS
+    levels fields = [level_id - level_index - *level_name*]
+    *#
+    #set ($levels = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/levels.txt"))
+    #set ($mLevelById = $functions.getMap($levels, "level_id"))
+
+    #*
+    PATHWAYS
+    pathways fields = [pathway_id - from_stop_id - to_stop_id - pathway_mode - is_bidirectional - *length* - *traversal_time* - *stair_count* - *max_slope* - *min_width* - *signposted_as* - *reversed_signposted_as*]
+    *#
+    #set ($pathways = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/pathways.txt"))
+    #set ($lmPathwaysByFromStopId = $functions.getListMap($pathways, "from_stop_id"))
+
+    #set($accessFeatureTypeMap = {
+        "1": "footpath",
+        "2": "stairs",
+        "3": "travelator",
+        "4": "escalator",
+        "5": "lift",
+        "6": "barrier",
+        "7": "barrier"
+    })
+#end
+
+#if($addFareFrame)
+    #*
+    GTFS-Fares V1 - fare_attributes.txt
+    fare_attributes fields = [fare_id - price - currency_type - payment_method - transfers - ?agency_id? - *transfer_duration*]
+    *#
+    #set ($fareAttributes = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/fare_attributes.txt"))
+    #set ($mFareAttributesByTransferDuration = $functions.getMap($fareAttributes, "transfer_duration"))
+
+    #*
+    GTFS-Fares V1 - fare_rules.txt
+    fare_rules fields = [fare_id - *route_id* - *origin_id* - *destination_id* - *contains_id*]
+    *#
+    #set ($fareRules = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/fare_rules.txt"))
+    #set ($lmFareRules = $functions.getListMap($fareRules, "fare_id"))
+#end
+
+
+
+#* NeTEx METADATA *#
+
+#set ($countryCode = "IT" )
+#if ($map.country_code)
+    #set ($countryCode = $map.country_code )
+#end
+#if($map.local_code)
+    #set ($localCode = $functions.getRegionCode($map.local_code))
+#else
+    ERROR: "Provide [local_code] in the configuration map."
+#end
+
+#if ($map.feed_id)
+    #set ($feed_id = $map.feed_id)
+#else
+    #set ($feed_id = $agencies[0].agency_id)
+#end
+
+#* TODO For now the NeTEx geographicalUnits field is not handled, consider insertion via map *#
+
+#* Default Values *#
+
+#if ($map.participant_ref)
+    #set($participant_ref = $map.participant_ref)
+#else
+    #set($participant_ref = $countryCode + ":" + $localCode + "-RAP")
+#end
+#if ($map.description)
+    #set ($description = $map.description)
+#else
+    #set ($description = $participant_ref + " " + $feedInfo.feed_publisher_name + " - NeTEx Italian Profile")
+#end
+
+#* CODESPACE *#
+#set($codespace_id = $map.codespace_id)
+#set($codespace_xmlns = $map.codespace_xmlns)
+#set($codespace_xmlns_url = $map.codespace_xmlns_url)
+#set($codespace_description = $map.codespace_description)
+
+#* DEFAULTS *#
+#set($timezone = "Europe/Rome")
+#if($map.timezone)
+    #set($timezone = $map.timezone)
+#end
+#if ($map.service_calendar_name)
+    #set($service_calendar_name = $map.service_calendar_name)
+#else
+    #set($service_calendar_name = $feed_id + " Service Calendar")
+    #if($start_date && $end_date)
+        #set($service_calendar_name = $service_calendar_name + " from " + $start_date + " to " + $end_date)
+    #end
+#end
+#set($other_type = "other")
+#if($map.other_type)
+    #set($other_type = $map.other_type)
+#end
+#set($codespace_id = "ita")
+#if($map.codespace_id)
+    #set($codespace_id = $map.codespace_id)
+#end
+#set($codespace_xmlns = "ita")
+#if($map.codespace_xmlns)
+    #set($codespace_xmlns = $map.codespace_xmlns)
+#end
+#set($codespace_xmlns_url = "http://www.ita.it")
+#if($map.codespace_xmlns_url)
+    #set($codespace_xmlns_url = $map.codespace_xmlns_url)
+#end
+#set($codespace_description = "Profilo Italiano")
+#if($map.codespace_description)
+    #set($codespace_description = $map.codespace_description)
+#end
+
+#* FRAME VERSIONS and ORDER *#
+#set($general_frame_type_of_frame_version = "any")
+#if($map.general_frame_type_of_frame_version)
+    #set($general_frame_type_of_frame_version = $map.general_frame_type_of_frame_version)
+#end
+#set($service_calendar_frame_version = "any")
+#if($map.service_calendar_frame_version)
+    #set($service_calendar_frame_version = $map.service_calendar_frame_version)
+#end
+#set($service_calendar_type_of_frame_version = "any")
+#if($map.service_calendar_type_of_frame_version)
+    #set($service_calendar_type_of_frame_version = $map.service_calendar_type_of_frame_version)
+#end
+#set($site_frame_version = "any")
+#if($map.site_frame_version)
+    #set($site_frame_version = $map.site_frame_version)
+#end
+#set($site_frame_type_of_frame_ref_version = "any")
+#if($map.site_frame_type_of_frame_ref_version)
+    #set($site_frame_type_of_frame_ref_version = $map.site_frame_type_of_frame_ref_version)
+#end
+#set($line_offer_composite_frame_version = "any")
+#if($map.line_offer_composite_frame_version)
+    #set($line_offer_composite_frame_version = $map.line_offer_composite_frame_version)
+#end
+#set($line_offer_type_of_frame_ref_version = "any")
+#if($map.line_offer_type_of_frame_ref_version)
+    #set($line_offer_type_of_frame_ref_version = $map.line_offer_type_of_frame_ref_version)
+#end
+#set($resource_frame_version = "any")
+#if($map.resource_frame_version)
+    #set($resource_frame_version = $map.resource_frame_version)
+#end
+#set($service_frame_version = "any")
+#if($map.service_frame_version)
+    #set($service_frame_version = $map.service_frame_version)
+#end
+#set($service_calendar_version = "any")
+#if($map.service_calendar_version)
+    #set($service_calendar_version = $map.service_calendar_version)
+#end
+#set($day_type_version = "any")
+#if($map.day_type_version)
+    #set($day_type_version = $map.day_type_version)
+#end
+#set($operating_period_version = "any")
+#if($map.operating_period_version)
+    #set($operating_period_version = $map.operating_period_version)
+#end
+#set($day_type_assignment_version = "any")
+#if($map.day_type_assignment_version)
+    #set($day_type_assignment_version = $map.day_type_assignment_version)
+#end
+#set($resource_frame_type_of_frame_version = "any")
+#if($map.resource_frame_type_of_frame_version)
+    #set($resource_frame_type_of_frame_version = $map.resource_frame_type_of_frame_version)
+#end
+#set($authority_version = "any")
+#if($map.authority_version)
+    #set($authority_version = $map.authority_version)
+#end
+#set($operator_version = "any")
+#if($map.operator_version)
+    #set($operator_version = $map.operator_version)
+#end
+#set($site_frame_type_of_frame_ref_version = "any")
+#if($map.site_frame_type_of_frame_ref_version)
+    #set($site_frame_type_of_frame_ref_version = $map.site_frame_type_of_frame_ref_version)
+#end
+#set($stop_place_version = "any")
+#if($map.stop_place_version)
+    #set($stop_place_version = $map.stop_place_version)
+#end
+#set($stop_place_quay_version = "any")
+#if($map.stop_place_quay_version)
+    #set($stop_place_quay_version = $map.stop_place_quay_version)
+#end
+#set($stop_place_quay_lever_version = "any")
+#if($map.stop_place_quay_lever_version)
+    #set($stop_place_quay_lever_version = $map.stop_place_quay_lever_version)
+#end
+#set($service_frame_type_frame_ref_version = "any")
+#if($map.service_frame_type_frame_ref_version)
+    #set($service_frame_type_frame_ref_version = $map.service_frame_type_frame_ref_version)
+#end
+#set($route_version = "any")
+#if($map.route_version)
+    #set($route_version = $map.route_version)
+#end
+#set($line_version = "any")
+#if($map.line_version)
+    #set($line_version = $map.line_version)
+#end
+#set($operator_ref_version = "any")
+#if($map.operator_ref_version)
+    #set($operator_ref_version = $map.operator_ref_version)
+#end
+#set($scheduled_stop_point_version = "any")
+#if($map.scheduled_stop_point_version)
+    #set($scheduled_stop_point_version = $map.scheduled_stop_point_version)
+#end
+#set($service_link_version = "any")
+#if($map.service_link_version)
+    #set($service_link_version = $map.service_link_version)
+#end
+#set($service_journey_pattern_version = "any")
+#if($map.service_journey_pattern_version)
+    #set($service_journey_pattern_version = $map.service_journey_pattern_version)
+#end
+#set($service_journey_interchange_version = "any")
+#if($map.service_journey_interchange_version)
+    #set($service_journey_interchange_version = $map.service_journey_interchange_version)
+#end
+#set($scheduled_stop_point_ref_version = "any")
+#if($map.scheduled_stop_point_ref_version)
+    #set($scheduled_stop_point_ref_version = $map.scheduled_stop_point_ref_version)
+#end
+#set($stop_point_in_journey_pattern_version = "any")
+#if($map.stop_point_in_journey_pattern_version)
+    #set($stop_point_in_journey_pattern_version = $map.stop_point_in_journey_pattern_version)
+#end
+#set($service_journey_version = "any")
+#if($map.service_journey_version)
+    #set($service_journey_version = $map.service_journey_version)
+#end
+#set($time_table_frame_version = "any")
+#if($map.time_table_frame_version)
+    #set($time_table_frame_version = $map.time_table_frame_version)
+#end
+#set($day_type_ref_version = "any")
+#if($map.day_type_ref_version)
+    #set($day_type_ref_version = $map.day_type_ref_version)
+#end
+#set($service_journey_pattern_ref_version = "any")
+#if($map.service_journey_pattern_ref_version)
+    #set($service_journey_pattern_ref_version = $map.service_journey_pattern_ref_version)
+#end
+#set($timetabled_passing_time_version = "any")
+#if($map.timetabled_passing_time_version)
+    #set($timetabled_passing_time_version = $map.timetabled_passing_time_version)
+#end
+#set($stop_point_service_journey_pattern_ref_version = "any")
+#if($map.stop_point_service_journey_pattern_ref_version)
+    #set($stop_point_service_journey_pattern_ref_version = $map.stop_point_service_journey_pattern_ref_version)
+#end
+#set($timetable_frame_version = "any")
+#if($map.timetable_frame_version)
+    #set($timetable_frame_version = $map.timetable_frame_version)
+#end
+#set($timetable_frame_type_frame_ref_version = "any")
+#if($map.timetable_frame_type_frame_ref_version)
+    #set($timetable_frame_type_frame_ref_version = $map.timetable_frame_type_frame_ref_version)
+#end
+#set($stop_assign_passenger_stop_assign_version = "any")
+#if($map.stop_assign_passenger_stop_assign_version)
+    #set($stop_assign_passenger_stop_assign_version = $map.stop_assign_passenger_stop_assign_version)
+#end
+#set($tariff_zone_version = "any")
+#if($map.tariff_zone_version)
+    #set($tariff_zone_version = $map.tariff_zone_version)
+#end
+#set($fare_frame_version = "any")
+#if($map.fare_frame_version)
+    #set($fare_frame_version = $map.fare_frame_version)
+#end
+#set($tariff_version = "any")
+#if($map.tariff_version)
+    #set($tariff_version = $map.tariff_version)
+#end
+#set($fare_structure_element_version = "any")
+#if($map.fare_structure_element_version)
+    #set($fare_structure_element_version = $map.fare_structure_element_version)
+#end
+#set($distance_matrix_element_version = "any")
+#if($map.distance_matrix_element_version)
+    #set($distance_matrix_element_version = $map.distance_matrix_element_version)
+#end
+#set($validable_element_version = "any")
+#if($map.validable_element_version)
+    #set($validable_element_version = $map.validable_element_version)
+#end
+#set($usage_validity_period_version = "any")
+#if($map.usage_validity_period_version)
+    #set($usage_validity_period_version = $map.usage_validity_period_version)
+#end
+#set($fare_table_version = "any")
+#if($map.fare_table_version)
+    #set($fare_table_version = $map.fare_table_version)
+#end
+#set($preassigned_fare_product_version = "any")
+#if($map.preassigned_fare_product_version)
+    #set($preassigned_fare_product_version = $map.preassigned_fare_product_version)
+#end
+#set($distribution_channel_version = "any")
+#if($map.distribution_channel_version)
+    #set($distribution_channel_version = $map.distribution_channel_version)
+#end
+#set($fare_structure_element_price_version = "any")
+#if($map.fare_structure_element_price_version)
+    #set($fare_structure_element_price_version = $map.fare_structure_element_price_version)
+#end
+#set($accessibility_assessment_version = "any")
+#if($map.accessibility_assessment_version)
+    #set($accessibility_assessment_version = $map.accessibility_assessment_version)
+#end
+
+#* MACROs *#
+#macro(isWheelchairAccessible $is_wheelchair_accessible $entity_id)
+#* If 0 or not set, then no information about accessibility is provided. *#
+#if($is_wheelchair_accessible == "1" || $is_wheelchair_accessible == "2")
+    #if($is_wheelchair_accessible == "1")
+        #set($access = "true")
+    #else
+        #set($access = "false")
+    #end
+    <AccessibilityAssessment id="$countryCode:$localCode:AccessibilityAssessment:$feed_id:$entity_id" version="$accessibility_assessment_version">
+        <MobilityImpairedAccess>$access</MobilityImpairedAccess>
+        <limitations>
+            <AccessibilityLimitation>
+                <WheelchairAccess>$access</WheelchairAccess>
+            </AccessibilityLimitation>
+        </limitations>
+    </AccessibilityAssessment>
+#end
+#end
+
+#macro(renderPlaceRef $stop_id)
+#set($stop = $mStopById.get($stop_id))
+#if($stop)
+    #if($stop.location_type == "0" || !$stop.location_type)
+        <PlaceRef ref="$countryCode:$localCode:Quay:$feed_id:$stop_id"/>
+    #elseif($stop.location_type == "2")
+        <PlaceRef ref="$countryCode:$localCode:StopPlaceEntrance:$feed_id:$stop_id"/>
+    #elseif($stop.location_type == "3")
+        <PlaceRef ref="$countryCode:$localCode:PathJunction:$feed_id:$stop_id"/>
+    #elseif($stop.location_type == "4")
+        <PlaceRef ref="$countryCode:$localCode:BoardingPosition:$feed_id:$stop_id"/>
+    #else
+        ERROR: "Provided [stop_id] in pathways.txt can not be rendered: $stop_id"
+    #end
+#else
+    ERROR: "Provided [stop_id] in pathways.txt not found in stops.txt: $stop_id"
+#end
+#end
+
+<!-- NeTEX profilo italiano EPIP + Level 2 + Level 3 + Level 5 -->
+<PublicationDelivery xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:siri="http://www.siri.org.uk/siri" version="1.0" xmlns="http://www.netex.org.uk/netex" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.netex.org.uk/netex ../xsd/NeTEx_publication_EPIP.xsd">
+    <PublicationTimestamp>$functions.getTimestamp()</PublicationTimestamp>
+    <ParticipantRef>$participant_ref</ParticipantRef>
+    <Description>$description</Description>
+    <dataObjects>
+		<CompositeFrame id="epd:$countryCode:$localCode:CompositeFrame_EU_PI_LINE_OFFER:EPIP:$codespace_id" version="$line_offer_composite_frame_version">
+			#if($start_date && $end_date)
+            <ValidBetween>
+				<FromDate>$start_date</FromDate>
+				<ToDate>$end_date</ToDate>
+			</ValidBetween>
+            #end
+            <TypeOfFrameRef ref="epip:EU_PI_LINE_OFFER" versionRef="$line_offer_type_of_frame_ref_version"/>
+			<codespaces>
+				<Codespace id="$codespace_id">
+					<Xmlns>$codespace_xmlns</Xmlns>
+					<XmlnsUrl>$codespace_xmlns_url</XmlnsUrl>
+					<Description>$codespace_description</Description>
+				</Codespace>
+			</codespaces>
+			<FrameDefaults>
+				<DefaultCodespaceRef ref="$codespace_id"/>
+				<DefaultLocale>
+					<TimeZone>$timezone</TimeZone>
+				</DefaultLocale>
+			</FrameDefaults>
+            <frames>
+                #* TODO Not available in GTFS. Probably not relevant for OTP. *#
+                <GeneralFrame id="epd:$countryCode:$localCode:GeneralFrame_EU_CONTRACTS:$codespace_id" version="1">
+                    <TypeOfFrameRef ref="netex:EU_CONTRACTS" versionRef="$general_frame_type_of_frame_version"/>
+					#*
+                    <members>
+                        <JourneyAccounting>
+                            <!-- Contratti di servizio sotto forma JourneyAccounting -->
+                        </JourneyAccounting>
+                    </members>
+                    *#
+                </GeneralFrame>
+#if($addServiceCalendarFrame)
+                <ServiceCalendarFrame id="epd:$countryCode:$localCode:ServiceCalendarFrame-EU_PI_CALENDAR:$feed_id" version="$service_calendar_frame_version">
+                    <TypeOfFrameRef ref="epip:EU_PI_CALENDAR" versionRef="$service_calendar_type_of_frame_version"/>
+                    <ServiceCalendar id="$countryCode:$localCode:ServiceCalendar:$feed_id" version="$service_calendar_version">
+                        <Name>$service_calendar_name</Name>
+                        <FromDate>$functions.formatGTFSDate($calendarStartDate)</FromDate>
+                        <ToDate>$functions.formatGTFSDate($calendarEndDate)</ToDate>
+                        <dayTypes>
+                            #foreach($entry in $calendar)
+                            #set($days = $mCalendarDays[$entry.service_id])
+                            <DayType id="$countryCode:$localCode:DayType:$feed_id:$entry.service_id" version="$day_type_version">
+                                <Name>$entry.service_id</Name>
+                                <Description>$entry.service_id</Description>
+                                #if($days)
+                                <properties>
+                                    <PropertyOfDay>
+                                        <DaysOfWeek>$days</DaysOfWeek>
+                                        <HolidayTypes/>
+                                    </PropertyOfDay>
+                                </properties>
+                                #end
+                            </DayType>
+                            #end
+                        </dayTypes>
+                        <operatingPeriods>
+                            #foreach($entry in $calendar)
+                            <UicOperatingPeriod id="$countryCode:$localCode:UicOperatingPeriod:$feed_id:$entry.service_id" version="$operating_period_version">
+                                <FromDate>$functions.formatGTFSDate($entry.start_date)T00:00:00</FromDate>
+                                <ToDate>$functions.formatGTFSDate($entry.end_date)T23:59:59</ToDate>
+                                <ValidDayBits>$mCalendarValidityBits[$entry.service_id]</ValidDayBits>
+                            </UicOperatingPeriod>
+                            #end
+                        </operatingPeriods>
+                        <dayTypeAssignments>
+                            #set($day_type_assignment_order = 1)
+                            #foreach($entry in $calendar)
+                            <DayTypeAssignment id="$countryCode:$localCode:DayTypeAssignment:$feed_id:$entry.service_id" version="$day_type_assignment_version" order="$day_type_assignment_order">
+                                <OperatingPeriodRef ref="$countryCode:$localCode:UicOperatingPeriod:$feed_id:$entry.service_id" version="$operating_period_version"/>
+                                <DayTypeRef ref="$countryCode:$localCode:DayType:$feed_id:$entry.service_id" version="$day_type_assignment_version"/>
+                            </DayTypeAssignment>
+                            #set($day_type_assignment_order = $day_type_assignment_order + 1)
+                            #end
+                        </dayTypeAssignments>
+                    </ServiceCalendar>
+                </ServiceCalendarFrame>
+#end
+#if($addResourceFrame)
+                <ResourceFrame id="epd:$countryCode:$localCode:ResourceFrame_EU_PI_COMMON:$feed_id" version="$resource_frame_version">
+                    <TypeOfFrameRef ref="epip:EU_PI_COMMON" versionRef="$resource_frame_type_of_frame_version "/>                
+                        #*
+                        <!--- Ruoli contrattuali collegati alle Authority ed ai JourneyAccounting. -->
+                        TODO Not available in GTFS. Probably not relevant for OTP.
+                        <responsibilitySets></responsibilitySets>
+                        *#
+                        <organisations>                     
+                            #*
+                            TODO Not available in GTFS. Probably not relevant for OTP.
+						    <Authority version="$authority_version">
+                                <!-- id="$countryCode:$localCode:Authority:$feed_id:$agency.agency_id" -->
+                                <!-- Enti o soggetti economici privati titolari del contratto di servizio e che appaltano il servizio TPL alle aziende. -->
+                            </Authority>
+                            *#
+                            #foreach($agency in $agencies)
+                            #set($agencyTechnicalIdentifier = $agency.technical_identifier)
+                            <Operator id="$countryCode:$localCode:Operator:$feed_id:$agencyTechnicalIdentifier" version="$operator_version">
+                                <Name>$agency.agency_name</Name>
+                                <ShortName>$agency.agency_id</ShortName>
+                                <ContactDetails>
+                                    #if($agency.agency_email)<Email>$agency.agency_email</Email>#end
+                                    #if($agency.agency_phone)<Phone>$agency.agency_phone</Phone>#end
+                                    #if($agency.agency_url)<Url>$agency.agency_url</Url>#end
+                                </ContactDetails>
+							    <OrganisationType>$agency.agency_organisation_type</OrganisationType>
+							    <Address id="$countryCode:$localCode:Address:$feed_id:$agencyTechnicalIdentifier">
+								    <CountryName>#if($agency.agency_country)$agency.agency_country#elseItalia#end</CountryName>
+                                    #*
+								    <Street/>
+								    <Town/>
+								    <PostCode/>
+                                    *#
+							    </Address>
+                            </Operator>
+                            #end
+                            #*
+                            TODO Not available in GTFS. Probably not relevant for OTP.
+                            <TravelAgent>
+                                <!-- Livello 3. Descrive le singole rivendite. -->
+                            </TravelAgent>
+                            *#
+                        </organisations>
+                        #* 
+                        TODO Not available in GTFS. Probably not relevant for OTP.
+                        <groupsOfOperators>
+                            <!--- Informazioni su consorzi di più operatori -->
+                        </groupsOfOperators>
+                        *#
+                        #*
+                        TODO Not available in GTFS. Probably not relevant for OTP.
+					    <vehicleTypes>
+                            <VehicleType>
+                            </VehicleType>
+                        </vehicleTypes>
+                        *#
+                        #*
+                        TODO Not available in GTFS. Probably not relevant for OTP.
+					    <vehicleModels>
+                            <VehicleModel>
+                            </VehicleModel>
+                        </vehicleModels>
+                        *#
+                        #* 
+                        TODO Not available in GTFS. Probably not relevant for OTP.
+                        <vehicles>
+                            <!-- Descrivono i signoli veicoli e sono associati sia ai vehicleTypes che agli operatori -->
+                        </vehicles>
+                        *#
+                </ResourceFrame>
+#end
+#if($addSiteFrame)
+                <SiteFrame id="epd:$countryCode:$localCode:SiteFrame_EU_PI_STOP:$feed_id" version="$site_frame_version">
+                    <TypeOfFrameRef ref="epip:EU_PI_STOP" versionRef="$site_frame_type_of_frame_ref_version"/>
+                        #*              
+                        TODO Not available in GTFS. Probably not relevant for OTP.
+                        <topographicPlaces>
+                            <TopographicPlace>
+                                <!-- Raggruppa più fermate in termini di appartenenza geografica allo stesso luogo (e.g., Milano Centrale raggruppa fermate metro, treno, bus, tram, etc.). Da associare poi con ScheduledStopPoint, ServiceLink e Quay. -->
+                            </TopographicPlace>
+                        </topographicPlaces>
+                        *#
+                        <stopPlaces>
+                        #foreach($stop in $stops)
+                            #* Se una stop (location_type=0) ha come parent_station una station (location_type=1) allora considero come Quay.
+                            Altrimenti una singola riga di stop (location_type=0) deve generare sia StopPlace che Quay. *#
+                            #if(!$functions.checkMap($lmStopByParentStation, $stop.stop_id))
+                                #set($lstop = [$stop])
+                                #set($foo = $lmStopByParentStation.put($stop.stop_id, $lstop))
+                            #end
+                            #if((($stop.location_type == "0" || !$stop.location_type) && !$stop.parent_station) || $stop.location_type == "1")
+                            <StopPlace id="$countryCode:$localCode:StopPlace:$feed_id:$stop.stop_id" version="$stop_place_version">
+                                #if($stop.stop_name)<Name>$stop.stop_name</Name>#end
+                                #if($stop.stop_desc)<Description>$stop.stop_desc</Description>#end
+                                #*<ShortName></ShortName>*#
+                                <PrivateCode>$stop.stop_id</PrivateCode>
+                                <Centroid>
+                                    <Location>
+                                        <Longitude>$stop.stop_lon</Longitude>
+                                        <Latitude>$stop.stop_lat</Latitude>
+                                    </Location>
+                                </Centroid>
+                                #* TODO Evaluate if access_mode can be extracted from pathways.txt.
+                                <AccessModes></AccessModes>
+                                Additionally, pathways.txt could be used to evaluate accessibility requirements.
+                                I need to reconstruct the pathways and evaluate how/if I can access a platform. *#
+                                #set($stopChildren = $lmStopByParentStation.get($stop.stop_id))
+                                #set($levelIds = [])
+                                #foreach($quay in $stopChildren)
+                                    #if($quay.level_id && !$levelIds.contains($quay.level_id))
+                                        #set($foo = $levelIds.add($quay.level_id))
+                                    #end
+                                #end
+                                #if(!$levelIds.isEmpty())
+                                <levels>
+                                    #foreach($levelId in $levelIds)
+                                    #set($l = $mLevelById.get($levelId))
+                                    #if($l)
+                                    <Level id="$countryCode:$localCode:Level:$feed_id:${l.level_id}" version="$stop_place_version">
+                                        #if($l.level_name)
+                                        <Name>$l.level_name</Name>
+                                        #else
+                                        <Name>Level $l.level_id</Name>
+                                        #end
+                                        <PublicCode>$l.level_index</PublicCode>
+                                    </Level>
+                                    #end
+                                    #end
+                                </levels>
+                                #end
+                                #* STOP PLACE ENTRANCE (children stops with location_type = 2) -> Not available in NeTEx italian profile. *#
+                                #set($stopEntrances = $functions.getListMap($stopChildren, "location_type").get("2"))
+                                #if($stopEntrances && !$stopEntrances.isEmpty())
+                                <entrances>
+                                    #foreach($e in $stopEntrances)
+                                    <StopPlaceEntrance id="$countryCode:$localCode:StopPlaceEntrance:$feed_id:${e.stop_id}" version="$stop_place_version">
+                                        #if($e.stop_name)<Name>$e.stop_name</Name>#end
+                                        #if($e.stop_desc)<Description>$e.stop_desc</Description>#end
+                                        #if($e.stop_lat && $e.stop_lon)
+                                        <Centroid>
+                                            <Location>
+                                                <Longitude>$e.stop_lon</Longitude>
+                                                <Latitude>$e.stop_lat</Latitude>
+                                            </Location>
+                                        </Centroid>
+                                        #end
+                                        #if($e.stop_url)<Url>$e.stop_url</Url>#end
+                                        #if($e.wheelchair_boarding == "1" || $e.wheelchair_boarding == "2")
+                                            #isWheelchairAccessible($e.wheelchair_accessible $e.stop_id)
+                                        #else
+                                            #isWheelchairAccessible($stop.wheelchair_accessible $e.stop_id)
+                                        #end
+                                    </StopPlaceEntrance>
+                                    #end
+                                </entrances>
+                                #end
+							    #if($stop.stop_code)
+                                <PublicCode>$stop.stop_code</PublicCode>
+                                #end
+                                #if($stop.transport_mode)
+                                <TransportMode>$stop.transport_mode</TransportMode>
+                                #end
+                                #set($stopPlaceType = $stopPlaceTypeMap[$stop.transport_mode])
+                                #if($stopPlaceType)
+							    <StopPlaceType>$stopPlaceType</StopPlaceType>
+                                #else
+                                <StopPlaceType>$other_type</StopPlaceType>
+                                #end
+                                <quays>
+                                    #foreach($quay in $stopChildren)
+                                    #if(!$quay.location_type || $quay.location_type == "0")
+                                    <Quay id="$countryCode:$localCode:Quay:$feed_id:$quay.stop_id" version="$stop_place_quay_version">
+                                        <Name>$quay.stop_name</Name>
+                                        <Centroid>
+                                            <Location>
+                                                <Longitude>$quay.stop_lon</Longitude>
+                                                <Latitude>$quay.stop_lat</Latitude>
+                                            </Location>
+                                        </Centroid>
+                                        #if($quay.level_id)
+                                        <LevelRef ref="$countryCode:$localCode:Level:$feed_id:${quay.level_id}" version="$stop_place_version"/>
+                                        #end
+                                        #set ($quayType = $quayTypeMap[$quay.transport_mode])
+                                        #if($quayType)
+                                        <QuayType>$quayType</QuayType>
+                                        #else
+                                        <QuayType>$other_type</QuayType>
+                                        #end
+                                        #if($quay.wheelchair_boarding == "1" || $quay.wheelchair_boarding == "2")
+                                            #isWheelchairAccessible($quay.wheelchair_accessible $quay.stop_id)
+                                        #else
+                                            #isWheelchairAccessible($stop.wheelchair_accessible $quay.stop_id)
+                                        #end
+                                        #* BOARDING POSITIONS (children stops with location_type = 4) -> Not available in NeTEx italian profile. *#
+                                        #set($quayChildren = $lmStopByParentStation.get($quay.stop_id))
+                                        #set($boardingPositionsList = [])
+                                        #if($quayChildren && !$quayChildren.isEmpty())
+                                            #foreach($bp in $quayChildren)
+                                                #if($bp.location_type == "4")
+                                                    #set($foo = $boardingPositionsList.add($bp))
+                                                #end
+                                            #end
+                                        #end
+                                        #if(!$boardingPositionsList.isEmpty())
+                                        <boardingPositions>
+                                            #foreach($bp in $boardingPositionsList)
+                                            <BoardingPosition id="$countryCode:$localCode:BoardingPosition:$feed_id:$bp.stop_id">
+                                                <Label>#if($bp.stop_name)$bp.stop_name#else$bp.stop_id#end</Label>
+                                                #set($quayType = $quayTypeMap[$quay.transport_mode])
+                                                #if($quayType == "railPlatform")
+                                                <BoardingPositionType>positionOnRailPlatform</BoardingPositionType>
+                                                #end
+                                            </BoardingPosition>
+                                            #end
+                                        </boardingPositions>
+                                        #end
+                                    </Quay>
+                                    #end
+                                    #end
+                                </quays>
+                                #* PATH LINKS (pathways.txt) -> Not available in NeTEx italian profile. *#
+                                #set($stopPaths = [])
+                                #foreach($child in $stopChildren)
+                                    #set($stopIdPathways = $lmPathwaysByFromStopId.get($child.stop_id))
+                                    #if($stopIdPathways)
+                                        #foreach($path in $stopIdPathways)
+                                            #set($foo = $stopPaths.add($path))
+                                        #end
+                                    #end
+                                #end
+                                #if(!$stopPaths.isEmpty())
+                                <pathLinks>
+                                    #foreach($path in $stopPaths)
+                                    <PathLink id="$countryCode:$localCode:PathLink:$feed_id:$path.pathway_id">
+                                        <Name>PathLink $path.pathway_id</Name>
+                                        <From>
+                                            #renderPlaceRef($path.from_stop_id)
+                                        </From>
+                                        <To>
+                                            #renderPlaceRef($path.to_stop_id)
+                                        </To>
+                                        #*
+                                        <Covered>indoors|outdoors|mixed</Covered>
+                                        <Gated>gatedArea|openArea</Gated>
+                                        <Lightning>wellLit|poorlyLit|unlit|unknown</Lightning>
+                                        *#
+                                        <AccessFeatureType>$accessFeatureTypeMap[$path.pathway_mode]</AccessFeatureType>
+                                        #if($path.is_bidirectional)
+                                        <AllowedUse>both</AllowedUse>
+                                        #end
+                                        #if($path.length)
+                                        <Distance>$path.length</Distance>
+                                        #end
+                                        #if($path.traversal_time)
+                                        <TransferDuration>
+                                            <DefaultDuration>$functions.getISODuration($path.traversal_time)</DefaultDuration>
+                                        </TransferDuration>
+                                        #end
+                                    </PathLink>
+                                    #end
+                                </pathLinks>
+                                #end
+                                #* PATH JUNCTIONS (children stops with location_type = 3) *#
+                                #set($stopPathJunctions = $functions.getListMap($stopChildren, "location_type").get("3"))
+                                #if($stopPathJunctions && !$stopPathJunctions.isEmpty())
+                                <pathJunctions>
+                                    #foreach($junction in $stopPathJunctions)
+                                    <PathJunction version="any" id="$countryCode:$localCode:PathJunction:$feed_id:$junction.stop_id">
+                                        #if($junction.stop_name)<Name>$junction.stop_name</Name>#end
+                                        #if($junction.stop_desc)<Description>$junction.stop_desc</Description>#end
+                                        #if($junction.stop_lat && $junction.stop_lon)
+                                        <Location>
+                                            <Longitude>$junction.stop_lon</Longitude>
+                                            <Latitude>$junction.stop_lat</Latitude>
+                                        </Location>
+                                        #end
+                                    </PathJunction>
+                                    #end
+                                </pathJunctions>
+                                #end
+                            </StopPlace>
+                            #end
+                        #end
+                        </stopPlaces>
+                        #*
+                        TODO Not available in GTFS. Probably not relevant for OTP.
+                        <parkings>
+                            <Parking>
+                                <!-- Consente di indicare la presenza di parcheggi. -->
+                            </Parking>
+                        </parkings>
+                        *#
+                </SiteFrame>
+#end
+#if($addServiceFrame)
+                <ServiceFrame id="epd:$countryCode:$localCode:ServiceFrame_EU_PI_NETWORK:$codespace_id" version="$service_frame_version">
+                    <TypeOfFrameRef ref="epip:EU_PI_NETWORK" versionRef="1"/>
+                    #*
+                    TODO Not available in GTFS. Probably not relevant for OTP.
+                    <Network>
+                        <!-- Descrive la rete di trasporto nel suo insieme e referenzia l'operatore. -->
+                    </Network>
+                    <additionalNetworks>
+                        <!-- Serve per descrivere eventuali reti di trasporto aggiuntive. -->
+                    </additionalNetworks>
+                    *#
+                    #* Routes on which multiple transit lines may operate. There is no explicit distinction in GTFS. *#
+                    <routes>
+                        #foreach($trip in $trips)
+                        #set($route = $mRoutesById.get($trip.route_id))
+                        #if(!$route.agency_id)
+                            #set ($agencyRef = $agencies[0].agency_id)
+                        #else
+                            #set ($agencyRef = $route.agency_id)
+                        #end
+                        <Route id="$countryCode:$localCode:Route:$feed_id:$trip.trip_id" version="$route_version">
+                            <LineRef ref="$countryCode:$localCode:Line:$feed_id:$route.route_id" version="$line_version"/>
+                            #set($pointsInSequence = $lmStopTimesByTrip.get($trip.trip_id))
+                            <pointsInSequence>
+                                #foreach($pointOnRoute in $pointsInSequence)
+                                #set($pointOnRouteOrder = $foreach.count)
+                                #if($pointOnRoute.stop_sequence)
+                                    #set($pointOnRouteOrder = $pointOnRoute.stop_sequence)
+                                #end
+                                #set($pointOnRouteId = $trip.trip_id + "-" + $pointOnRoute.stop_id + "-" + $pointOnRouteOrder)
+                                <PointOnRoute id="$countryCode:$localCode:Line:$feed_id:$pointOnRouteId" order="$pointOnRouteOrder" version="$route_version">
+                                    <RoutePointRef ref="$countryCode:$localCode:ScheduledStopPoint:$feed_id:$pointOnRoute.stop_id" version="$route_version"/>
+                                </PointOnRoute>
+                                #end
+                            </pointsInSequence>
+                        </Route>
+                        #end
+                    </routes>
+                    <lines>
+                        #foreach($route in $routes)
+                        <Line id="$countryCode:$localCode:Line:$feed_id:$route.route_id" version="$line_version">
+                            <Name>$route.route_long_name</Name>
+                            <ShortName>$route.route_short_name</ShortName>
+                            #if($route.route_desc)
+                            <Description>$route.route_desc</Description>
+                            #end
+                            <TransportMode>$transportModeMap[$route.route_type]</TransportMode>
+                            #if($route.route_url)
+                            <Url>$route.route_url</Url>
+                            #end
+                            <PublicCode>$route.route_short_name</PublicCode>
+                            <PrivateCode>$route.route_id</PrivateCode>
+                            <OperatorRef ref="$countryCode:$localCode:Operator:$feed_id:$route.agency_id" version="$operator_ref_version"/>
+                            #* Not defined in the NeTEX italian profile *#
+                            #if($route.route_color || $route.route_text_color)
+							<Presentation>
+                                #if($route.route_color)
+                                <Colour>$route.route_color</Colour>
+                                #end
+                                #if($route.route_text_color)
+                                <TextColour>$route.route_text_color</TextColour>
+                                #end
+                            </Presentation>
+                            #end
+                        </Line>
+                        #end
+                    </lines>
+                    #*
+                    TODO Not available in GTFS. Probably not relevant for OTP.
+                    <groupsOfLines>     
+                        <!-- Possibili raggruppamenti di linee e i loro criteri. -->
+                    </groupsOfLines>
+                    *#
+                    #*
+                    <destinationDisplays>
+                        <!-- Texts shown on vehicle or line destination displays. -->
+                        Redundant compared to DestinationDisplayView as it does not reference these entities.
+                    </destinationDisplays>
+                    *#
+                    <scheduledStopPoints>
+                        #foreach($stopId in $mStopTimesByStopId.keySet())
+                        #set($stop = $mStopById.get($stopId))
+                        <ScheduledStopPoint id="$countryCode:$localCode:ScheduledStopPoint:$feed_id:$stop.stop_id" version="$scheduled_stop_point_version">
+                            <Name>$stop.stop_name</Name>
+                            <Location>
+                                <Longitude>$stop.stop_lon</Longitude>
+                                <Latitude>$stop.stop_lat</Latitude>
+                            </Location>
+                            #if($stop.zone_id)
+                            <tariffZones>
+                                <TariffZoneRef ref="$countryCode:$localCode:TariffZone:$feed_id:$stop.zone_id" version="$tariff_zone_version"/>
+                            </tariffZones>
+                            #end
+                            #if($stop.stop_desc)<Description>$stop.stop_desc</Description>#end
+                            #if($stop.stop_code)<PublicCode>$stop.stop_code</PublicCode>#end
+                            <PrivateCode>$stop.stop_id</PrivateCode>
+                            #* TODO Da GTFS non posso distinguere tra onstreetBus e busStation.*#
+                            #set($stopPlaceType = $stopPlaceTypeMap[$stop.transport_mode])
+                            #if($stopPlaceType)
+                            <StopType>$stopPlaceType</StopType>
+                            #else
+                            <StopType>$other_type</StopType>
+                            #end
+                        </ScheduledStopPoint>
+                        #end
+                    </scheduledStopPoints>
+                    <serviceLinks>
+                    #foreach($trip in $trips)
+                        #set($tripId = $trip.trip_id)
+                        #set($tripSequence = $lmStopTimesByTrip[$tripId])
+                        #set($shapePointsList = $lmShapes[$trip.shape_id])
+                        #foreach($tripSeq in $tripSequence)
+                            #set ($nextStopIndex = $foreach.index + 1)
+                            #if(!$foreach.last)
+                                #* Retrieve the "toPointRef" reference which is the stop_id of the index following the current one *#
+                                #set($toPointStopId = $tripSequence[$nextStopIndex].stop_id)
+                                #* Retrieve the shape distance of the ToPoint *#
+                                #set ($fromPointShapeDistanceTraveled = $number.toNumber($tripSeq.shape_dist_traveled))
+                                #set ($toPointShapeDistanceTraveled = $number.toNumber($tripSequence[$nextStopIndex].shape_dist_traveled))
+                                #* Get only points in the shape that are between FromPoint and ToPoint stops from stop_times.txt *#
+                                #if($shapePointsList)
+                                    #set ($lineString ="")
+                                    #foreach($shapePoint in $shapePointsList)
+                                        #set ($shapePointDistanceTraveled = $number.toNumber($shapePoint.shape_dist_traveled))
+                                        #if($shapePointDistanceTraveled >= $fromPointShapeDistanceTraveled && $shapePointDistanceTraveled <= $toPointShapeDistanceTraveled)
+                                            #set ($lineString = "${lineString}${shapePoint.shape_pt_lat} ${shapePoint.shape_pt_lon} ")
+                                        #end
+                                    #end
+                                #end
+                                #if($tripSeq.stop_sequence)
+                                    #set($nextStopSequence = $tripSequence[$nextStopIndex].stop_sequence)
+                                    #set($serviceLinkId = $tripSeq.stop_id + "-" + $tripSeq.stop_sequence + "-" + $toPointStopId + "-" + $nextStopSequence)
+                                #else
+                                    #set($nextStopSequence = $foreach.count + 1)
+                                    #set($serviceLinkId = $tripSeq.stop_id + "-" + $foreach.count + "-" + $toPointStopId + "-" + $nextStopSequence)
+                                #end
+                                <ServiceLink id="$countryCode:$localCode:ServiceLink:$feed_id:$tripId-$serviceLinkId" version="$service_link_version">
+                                    #if($fromPointShapeDistanceTraveled && $toPointShapeDistanceTraveled)
+                                    <Distance>$math.round($math.sub($toPointShapeDistanceTraveled,$fromPointShapeDistanceTraveled))</Distance>
+                                    #elseif($toPointShapeDistanceTraveled)
+                                    <Distance>$math.round($toPointShapeDistanceTraveled)</Distance>
+                                    #end
+                                    #if($shapePointsList)
+                                    <gml:LineString gml:id="${trip.shape_id}-$serviceLinkId">
+                                        <gml:posList>$lineString</gml:posList>
+                                    </gml:LineString>
+                                    #end
+                                    <FromPointRef ref="$countryCode:$localCode:ScheduledStopPoint:$feed_id:$tripSeq.stop_id" version="$service_link_version"/>
+                                    <ToPointRef ref="$countryCode:$localCode:ScheduledStopPoint:$feed_id:$toPointStopId" version="$service_link_version"/>
+                                    #if($tripSeq.transport_mode)
+                                    <VehicleMode>$tripSeq.transport_mode</VehicleMode>
+                                    #end
+                                </ServiceLink>
+                            #end
+                        #end
+                    #end
+                    </serviceLinks>
+                    #*
+                    <StopAreas>
+                        <!-- Descrive un raggruppamento di più fermate (ScheduledStopPoint). -->
+                    </StopAreas>
+                    *#
+                    <tariffZones>
+                        #* TODO Enrich TariffZone with data from Fares V2 *#
+                        #set($mStopByZone = $functions.getMap($stops,"zone_id"))
+                        #foreach($zone in $mStopByZone.keySet())
+                        #if($functions.checkString($zone))
+                        <TariffZone id="$countryCode:$localCode:TariffZone:$feed_id:$zone" version="$tariff_zone_version">
+                            <Name>$zone</Name>
+                        </TariffZone>
+                        #end
+                        #end
+                    </tariffZones>
+                    <stopAssignments>
+                    #set($order = 1)
+                    #foreach($stopId in $mStopTimesByStopId.keySet())
+                        #set($stop = $mStopById.get($stopId))
+                        <PassengerStopAssignment order="$order" id="$countryCode:$localCode:PassengerStopAssignment:$feed_id:$stop.stop_id" version="$stop_assign_passenger_stop_assign_version">
+                            <ScheduledStopPointRef ref="$countryCode:$localCode:ScheduledStopPoint:$feed_id:$stop.stop_id" version="$scheduled_stop_point_version"/>
+                            #if($stop.parent_station)
+                            <StopPlaceRef ref="$countryCode:$localCode:StopPlace:$feed_id:$stop.parent_station" version="$stop_place_version"/>
+                            #else
+                            <StopPlaceRef ref="$countryCode:$localCode:StopPlace:$feed_id:$stop.stop_id" version="$stop_place_version"/>
+                            #end
+                            <QuayRef ref="$countryCode:$localCode:Quay:$feed_id:$stop.stop_id" version="$stop_place_quay_version"/>
+                        </PassengerStopAssignment>
+                        #set($order = $order + 1)
+                    #end
+                    </stopAssignments>
+                    #* TODO Avoid multiple journey patterns if more than one trip has the same route_id, same shape_id and same stop sequence. It seems not safe to assume that if same shape_id then same route and same stop_sequence.
+                    If needed, we can compute a sort of hash at the beginning to avoid repetition. However, repetition should be fine. *#
+                    <journeyPatterns>
+                    #foreach($trip in $trips)
+                        #set ($tripId = $trip.trip_id)
+                        #set ($tripSequence = $lmStopTimesByTrip[$tripId])
+                        #set ($tripRoute =  $mRoutesById[$trip.route_id])
+                        #if($tripSequence)
+                            #set($tripSequenceSize = $tripSequence.size())
+                            #set($trip.trip_distance = $math.round($tripSequence[$tripSequenceSize - 1].shape_dist_traveled))
+                        #end
+                        <ServiceJourneyPattern id="$countryCode:$localCode:ServiceJourneyPattern:$feed_id:$tripId" version="$service_journey_pattern_version">
+                            #set($tripName = "Trip " + $tripId)
+                            #if($trip.direction_id)
+                                #set($tripName = $tripName + " [direction: " + $trip.direction_id + "]")
+                            #end
+                            #if($tripRoute.route_short_name)
+                                #set($tripName = $tripName + " for Line [" + $tripRoute.route_short_name + "]")
+                            #elseif($tripRoute.route_long_name)
+                                #set($tripName = $tripName + " for Line [" + $tripRoute.route_long_name + "]")
+                            #end
+                            #set($trip.trip_name = $tripName)
+                            <Name>$trip.trip_name</Name>
+                            #if($trip.trip_short_name)<ShortName>$trip.trip_short_name</ShortName>#end
+                            #if($trip.trip_distance)
+                            <Distance>$trip.trip_distance</Distance>
+                            #end
+                            <PrivateCode>$tripId</PrivateCode>
+                            <RouteView>
+                                <LineRef ref="$countryCode:$localCode:Line:$feed_id:$tripRoute.route_id" version="$line_version"/>
+                            </RouteView>
+                            #if($trip.direction_id)
+                            <DirectionType>$functions.getDirection($trip.direction_id)</DirectionType>
+                            #end
+                            #*
+                            TODO Not available in GTFS. Probably not relevant for OTP.
+                         	<DirectionView>
+								<!-- Indicazione della direzione del viaggio. -->
+							</DirectionView>
+                            *#
+                            #* TODO To handle stop_headsign changing during the trip, add to StopPointInJourneyPattern
+                                <DestinationDispleyRef ...>
+                                <ChangeOfDestinationDisplay>true</ChangeOfDestinationDisplay>
+                            Currently not supported in the NeTEx italian profile.
+			                *#
+                            #if($trip.trip_headsign)
+                            <DestinationDisplayView>
+								<Name>$trip.trip_headsign</Name>
+							</DestinationDisplayView>
+                            #end
+                            <pointsInSequence>
+                            #foreach($tripSeq in $tripSequence)
+                                #set ($stopId = $tripSeq.stop_id)
+                                #if(!$tripSeq.drop_off_type  || $tripSeq.drop_off_type == "0")
+                                    #set($isforAlighting = "true")
+                                #else
+                                    #set($isforAlighting = "false")
+                                #end
+                                #if(!$tripSeq.pickup_type  || $tripSeq.pickup_type == "0")
+                                    #set($isforBoarding = "true")
+                                #else
+                                    #set($isforBoarding = "false")
+                                #end
+                                #if(!$tripSeq.stop_sequence)
+                                    #set($tripSeq.stop_sequence = $foreach.index + 1)
+                                #end
+                                <StopPointInJourneyPattern id="$countryCode:$localCode:StopPointInJourneyPattern:$feed_id:$tripId:$stopId:$tripSeq.stop_sequence" order="$tripSeq.stop_sequence" version="$stop_point_in_journey_pattern_version">
+                                    <ScheduledStopPointRef ref="$countryCode:$localCode:ScheduledStopPoint:$feed_id:$stopId" version="$scheduled_stop_point_ref_version"/>
+                                    #if(!$foreach.last)
+                                    #set($nextStopIndex = $foreach.index + 1)
+                                    #set($toPointStopId = $tripSequence[$nextStopIndex].stop_id)
+                                    #if($tripSeq.stop_sequence)
+                                        #set($nextStopSequence = $tripSequence[$nextStopIndex].stop_sequence)
+                                        #set($serviceLinkId = $tripSeq.stop_id + "-" + $tripSeq.stop_sequence + "-" + $toPointStopId + "-" + $nextStopSequence)
+                                    #else
+                                        #set($nextStopSequence = $foreach.count + 1)
+                                        #set($serviceLinkId = $tripSeq.stop_id + "-" + $foreach.count + "-" + $toPointStopId + "-" + $nextStopSequence)
+                                    #end
+                                    <OnwardServiceLinkRef ref="$countryCode:$localCode:ServiceLink:$feed_id:$tripId-$serviceLinkId" version="$service_link_version"/>
+                                    #end
+                                    <ForAlighting>$isforAlighting</ForAlighting>
+                                    <ForBoarding>$isforBoarding</ForBoarding>
+                                </StopPointInJourneyPattern>
+                            #end
+                            </pointsInSequence>
+                            #*
+                            TODO Not available in GTFS. Probably not relevant for OTP.
+                            <ServiceJourneyPatternType>                         
+                                <!-- Enum che descrive la tipologia di percorso. -->
+                            </ServiceJourneyPatternType>
+                            *#
+                        </ServiceJourneyPattern>
+                    #end
+                    </journeyPatterns>
+                </ServiceFrame>
+#end
+#if($addTimeTableFrame)
+                #* TODO Check usage of block_id in trips.txt and how to map it (BlockRef) *#
+                <TimetableFrame id="epd:$countryCode:$localCode:TimetableFrame_EU_PI_TIMETABLE:$codespace_id" version="$timetable_frame_version">
+                    <TypeOfFrameRef ref="epip:EU_PI_TIMETABLE" versionRef="$timetable_frame_type_frame_ref_version"/>
+                    <vehicleJourneys>
+                    #foreach($trip in $trips)
+                        #set ($tripId = $trip.trip_id)
+                        #set ($tripSequence = $lmStopTimesByTrip[$tripId])
+                        #if($tripSequence)
+                            #* TODO ArrivalTime not requested in NeTEx italian profile *#
+                            #set($arrivalTime = $tripSequence[$tripSequence.size() - 1].arrival_time)
+                            #set($departureTime = $tripSequence[0].departure_time)
+                            <ServiceJourney id="$countryCode:$localCode:ServiceJourney:$feed_id:$tripId" version="$service_journey_version">
+                                #if($trip.trip_name)
+                                <Name>$trip.trip_name</Name>
+                                #end
+                                #if($trip.trip_short_name)
+                                <ShortName>$trip.trip_short_name</ShortName>
+                                #end
+                                #if($trip.trip_distance)
+                                <Distance>$trip.trip_distance</Distance>
+                                #end
+                                <PrivateCode>$tripId</PrivateCode>
+                                #if($trip.transport_mode)
+                                <TransportMode>$trip.transport_mode</TransportMode>
+                                #end
+                                #isWheelchairAccessible($trip.wheelchair_accessible $tripId)
+                                <DepartureTime>$functions.normalizeTime($departureTime)</DepartureTime>
+                                #set($isDayOffset = $functions.getDayOffset($departureTime))
+                                #if($isDayOffset)
+                                <DepartureDayOffset>$isDayOffset</DepartureDayOffset>
+                                #end
+                                <JourneyDuration>$functions.getJourneyDuration($arrivalTime, $departureTime)</JourneyDuration>
+                                <dayTypes>
+                                    <DayTypeRef ref="$countryCode:$localCode:DayType:$feed_id:$trip.service_id" version="$day_type_ref_version"/>
+                                </dayTypes>
+                                <ServiceJourneyPatternRef ref="$countryCode:$localCode:ServiceJourneyPattern:$feed_id:$tripId" version="$service_journey_pattern_ref_version"/>
+                                <OperatorRef ref="$countryCode:$localCode:Operator:$feed_id:$trip.agency_id" version="$operator_ref_version"/>
+                                #if($trip.direction_id)
+                                <DirectionType>$functions.getDirection($trip.direction_id)</DirectionType>
+                                #end
+                                <passingTimes>
+                                #foreach($tripSeq in $tripSequence)
+                                    #set ($stopId = $tripSeq.stop_id)
+                                    <TimetabledPassingTime id="$countryCode:$localCode:TimetabledPassingTime:$feed_id:$tripId:$stopId:$tripSeq.stop_sequence" version="$timetabled_passing_time_version">
+                                    <StopPointInJourneyPatternRef ref="$countryCode:$localCode:StopPointInJourneyPattern:$feed_id:$tripId:$stopId:$tripSeq.stop_sequence" version="$stop_point_service_journey_pattern_ref_version"/>
+                                    #if($tripSeq.arrival_time)
+                                    <ArrivalTime>$functions.normalizeTime($tripSeq.arrival_time)</ArrivalTime>
+                                    #set($isDayOffsetArrivalTime = $functions.getDayOffset($tripSeq.arrival_time))
+                                    #if($isDayOffsetArrivalTime)
+                                    <ArrivalDayOffset>$isDayOffsetArrivalTime</ArrivalDayOffset>
+                                    #end
+                                    #end
+                                    #if($tripSeq.departure_time)
+                                    <DepartureTime>$functions.normalizeTime($tripSeq.departure_time)</DepartureTime>
+                                    #set($isDayOffsetDepartureTime = $functions.getDayOffset($tripSeq.departure_time))
+                                    #if($isDayOffsetDepartureTime)
+                                    <DepartureDayOffset>$isDayOffsetDepartureTime</DepartureDayOffset>
+                                    #end
+                                    #end
+                                    </TimetabledPassingTime>
+                                #end
+                                </passingTimes>
+                            </ServiceJourney>
+                        #end
+                    #end
+                    </vehicleJourneys>
+                    #set($validTransfers = [])
+                    #foreach($t in $transfers)
+                        #* Instantiate ServiceJourneyInterchange only if from_stop_id, to_stop_id, from_trip_id and to_trip_id are available
+                         in GTFS. Generic transfers among stops should be modelled differently in NeTEx. *#
+                        #* TODO How to handle from_route_id and to_route_id? Create ServiceJourneyInterchange for each pair of trips associated with the route? *#
+                        #if($t.from_stop_id && $t.to_stop_id && $t.from_trip_id && $t.to_trip_id)
+                            #set($foo = $validTransfers.add($t))
+                        #end
+                    #end
+                    #if(!$validTransfers.isEmpty())
+                    <journeyInterchanges>
+                    #foreach($t in $validTransfers)
+                        #set($transferId = $t.from_stop_id + "-" + $t.to_stop_id + "-" + $t.from_trip_id + "-" + $t.to_trip_id + "-" + $transferId)
+                        #* MinimumTransferTime, StaySeated information not representable in NeTEx italian profile. *#
+                        <ServiceJourneyInterchange id="$countryCode:$localCode:ServiceJourneyInterchange:$feed_id:$transferId" version="$service_journey_interchange_version">
+                            <FromPointRef ref="$countryCode:$localCode:ScheduledStopPoint:$feed_id:$t.from_stop_id" version="$scheduled_stop_point_version"/>
+                            <ToPointRef ref="$countryCode:$localCode:ScheduledStopPoint:$feed_id:$t.to_stop_id" version="$scheduled_stop_point_version"/>
+                            <FromJourneyRef ref="$countryCode:$localCode:ServiceJourney:$feed_id:$t.from_trip_id" version="$scheduled_stop_point_version"/>
+                            <ToJourneyRef ref="$countryCode:$localCode:ServiceJourney:$feed_id:$t.to_trip_id" version="$scheduled_stop_point_version"/>
+                            #if($t.min_transfer_time)
+                            <MinimumTransferTime>$functions.getISODuration($t.min_transfer_time)</MinimumTransferTime>
+                            #end
+                            #if($t.transfer_type == "4")
+                            <StaySeated>true</StaySeated>
+                            #elseif($t.transfer_type == "5")
+                            <StaySeated>false</StaySeated>
+                            #end
+                        </ServiceJourneyInterchange>
+                    #end
+                    </journeyInterchanges>
+                    #end
+                    #*
+                    TODO Not available in GTFS. Probably not relevant for OTP.
+                    <typesOfService>
+                        <!-- Descrive il tipo di servizio -->
+                    </typesOfService>
+                    *#
+                </TimetableFrame>
+#end
+#if($addFareFrame)
+                <FareFrame id="epd:$countryCode:$localCode:FareFrame_EU_PI_FARE:$feed_id" version="$fare_frame_version">
+                    #if($fareAttributes && !$fareAttributes.isEmpty())
+					<tariffs>
+						<Tariff id="$countryCode:$localCode:Tariff:$feed_id" version="$tariff_version">
+                            <fareStructureElements>
+                            #* For each row in fare attributes, a fare structure element is created, but it differs depending on whether the route_id field or the origin_id and destination_id fields are populated in fare_rules *#
+                            #foreach($fare in $fareAttributes)
+                                #* $rules returns all rules associated with a certain fare_id *#
+                                #set ($rules = $lmFareRules.get($fare.fare_id))
+								<FareStructureElement id="$countryCode:$localCode:FareStructureElement:$feed_id:$fare.fare_id" version="$fare_structure_element_version">
+                                    #set ($hasMatrixElements = "")
+                                    #foreach($rule in $rules)
+                                        #if($rule.origin_id && $rule.destination_id)
+                                            #set($hasMatrixElements = true)
+                                        #end
+                                    #end
+									#if($hasMatrixElements)
+									<distanceMatrixElements>
+									#foreach($rule in $rules)
+										#if($rule.origin_id && $rule.destination_id)
+										<DistanceMatrixElementRef ref="$countryCode:$localCode:DistanceMatrixElement:$feed_id:$rule.origin_id-$rule.destination_id" version="$distance_matrix_element_version"/>
+										#end
+									#end
+									</distanceMatrixElements>
+									#end
+                                    <GenericParameterAssignment id="$countryCode:$localCode:GenericParameterAssignment:$feed_id:$fare.fare_id" order="1">
+                                        <limitations>
+                                            #if($fare.transfer_duration)
+                                            #set($transferDuration = $functions.getISODuration($fare.transfer_duration))
+                                            <UsageValidityPeriodRef ref="$countryCode:$localCode:UsageValidityPeriod:$feed_id:$transferDuration" version="$usage_validity_period_version"/>
+                                            #end
+                                            #* TODO Not in the NeTEx Italian Profile *#
+                                            <Interchanging>
+                                            #if(!$fare.transfers)
+										        <CanInterchange>true</CanInterchange>
+                                            #elseif($fare.transfers == "0")
+										        <CanInterchange>false</CanInterchange>
+										        <MaximumNumberOfInterchanges>0</MaximumNumberOfInterchanges>
+                                            #elseif($fare.transfers == "1")
+										        <CanInterchange>true</CanInterchange>
+										        <MaximumNumberOfInterchanges>1</MaximumNumberOfInterchanges>
+                                            #elseif($fare.transfers == "2")
+										        <CanInterchange>true</CanInterchange>
+										        <MaximumNumberOfInterchanges>2</MaximumNumberOfInterchanges>
+                                            #end
+                                            </Interchanging>
+                                        </limitations>
+                                        #set ($hasValidityRoutes = "")
+                                        #foreach($rule in $rules)
+                                            #if($rule.route_id)
+                                                #set($hasValidityRoutes = true)
+                                            #end
+                                        #end
+                                        #if($hasValidityRoutes)
+                                        <validityParameters>
+                                            #foreach($rule in $rules)
+                                                #if($rule.route_id)
+                                                <LineRef ref="$countryCode:$localCode:Line:$feed_id:$rule.route_id" version="$line_version"/>
+                                                #end
+                                            #end
+                                        </validityParameters>
+                                        #end
+									</GenericParameterAssignment>
+								</FareStructureElement>
+							#end
+							</fareStructureElements>
+							#if(!$fareRules.isEmpty())
+							<distanceMatrixElements>
+                            #set($renderedPairs = {})
+                            #foreach($rule in $fareRules)
+                                #if($rule.origin_id && $rule.destination_id)
+                                    #set($pairKey = $rule.origin_id + "-" + $rule.destination_id)
+                                    #if(!$renderedPairs.containsKey($pairKey))
+                                        <DistanceMatrixElement id="$countryCode:$localCode:DistanceMatrixElement:$feed_id:$pairKey" version="$distance_matrix_element_version">
+                                            <StartTariffZoneRef ref="$countryCode:$localCode:TariffZone:$feed_id:$rule.origin_id" version="$tariff_zone_version"/>
+                                            <EndTariffZoneRef ref="$countryCode:$localCode:TariffZone:$feed_id:$rule.destination_id" version="$tariff_zone_version"/>
+                                        </DistanceMatrixElement>
+                                        #set($foo = $renderedPairs.put($pairKey, true))
+                                    #end
+                                #end
+                            #end
+							</distanceMatrixElements>
+							#end
+						</Tariff>
+					</tariffs>
+					<validableElements>
+					#foreach($fare in $fareAttributes)
+						<ValidableElement id="$countryCode:$localCode:ValidableElement:$feed_id:$fare.fare_id" version="$validable_element_version">
+							<Name>Tariffa $fare.fare_id</Name>
+							<fareStructureElements>
+								<FareStructureElementRef ref="$countryCode:$localCode:FareStructureElement:$feed_id:$fare.fare_id" version="$fare_structure_element_version"/>
+							</fareStructureElements>
+						</ValidableElement>
+					#end
+					</validableElements>
+                    #set($hasTransferDuration = false)
+                    #foreach($transfer_duration in $mFareAttributesByTransferDuration.keySet())
+                        #if($transfer_duration)
+                            #set($hasTransferDuration = true)
+                        #end
+                    #end
+                    #if($hasTransferDuration)
+                    <usageParameters>
+                    #foreach($transfer_duration in $mFareAttributesByTransferDuration.keySet())
+                        #if($transfer_duration)
+                        #set($transferDuration = $functions.getISODuration($transfer_duration))
+                        <UsageValidityPeriod id="$countryCode:$localCode:UsageValidityPeriod:$feed_id:$transferDuration" version="$usage_validity_period_version">
+                            <StandardDuration>$transferDuration</StandardDuration>
+                        </UsageValidityPeriod>
+                        #end
+                    #end
+                    </usageParameters>
+                    #end
+					<fareProducts>
+						#* TODO usageValidityPeriod could be linked also to PreassignedFareProduct instead of FareStructureElement *#
+						#foreach($fare in $fareAttributes)
+						<PreassignedFareProduct id="$countryCode:$localCode:PreassignedFareProduct:$feed_id:$fare.fare_id" version="$preassigned_fare_product_version">
+							<Name>Tariffa $fare.fare_id</Name>
+							<Description>Tariffa $fare.fare_id</Description>
+							<validableElements>
+								<ValidableElementRef ref="$countryCode:$localCode:ValidableElement:$feed_id:$fare.fare_id" version="$validable_element_version"/>
+							</validableElements>
+						</PreassignedFareProduct>
+						#end
+					</fareProducts>
+					<fareTables>
+						#foreach($fare in $fareAttributes)
+						<FareTable id="$countryCode:$localCode:FareTable:$feed_id:$fare.fare_id" version="$fare_table_version">
+							<prices>
+								<FareStructureElementPrice id="$countryCode:$localCode:FareStructureElementPrice:$feed_id:$fare.fare_id" version="$fare_structure_element_price_version">
+									<Name>Tariffa $fare.fare_id</Name>
+									<Description>Tariffa $fare.fare_id</Description>
+									<Amount>$fare.price</Amount>
+									<Currency>$fare.currency_type</Currency>
+									<FareStructureElementRef ref="$countryCode:$localCode:FareStructureElement:$feed_id:$fare.fare_id" version="$fare_structure_element_version"/>
+								</FareStructureElementPrice>
+							</prices>
+						</FareTable>
+						#end
+					</fareTables>
+                    #end
+					<distributionChannels>
+					#foreach($agency in $agencies)
+						#if($agency.agency_fare_url)
+                        #set($agencyTechnicalIdentifier = $agency.technical_identifier)
+						<DistributionChannel id="$countryCode:$localCode:DistributionChannel:$feed_id:$agencyTechnicalIdentifier" version="$distribution_channel_version">
+							<Name>Vendita biglietti online $agencyTechnicalIdentifier - #if($agency.agency_name)$agency.agency_name#end</Name>
+                            <Description>Vendita biglietti online tramite il sito $agency.agency_fare_url.</Description>
+							<DistributionChannelType>online</DistributionChannelType>
+                            #* ContactDetails not in the NeTEx Italian Profile *#
+                            <ContactDetails>
+                                <Url>$agency.agency_fare_url</Url>
+                            </ContactDetails>
+							<OperatorRef ref="$countryCode:$localCode:Operator:$feed_id:$agencyTechnicalIdentifier" version="$operator_version"/>				
+						</DistributionChannel>
+						#end
+						#end
+					</distributionChannels>
+				</FareFrame>
+#end
+            </frames>
+        </CompositeFrame>
+	</dataObjects>
+</PublicationDelivery>

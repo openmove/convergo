@@ -1,0 +1,13 @@
+services:
+    convergo:
+        image: ghcr.io/cefriel/convergo:1.0
+        build:
+            context: ./
+            dockerfile: ./Dockerfile
+        volumes:
+            - ./appFolder:/home/appFolder
+            - ./operator_maps:/home/operator_maps
+        ports:
+            - "127.0.0.1:8080:8080"
+        environment:
+            - TZ=Europe/Rome
