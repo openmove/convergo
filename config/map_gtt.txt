@@ -1,0 +1,8 @@
+gtfs_url_vehicle:http://percorsieorari.gtt.to.it/das_gtfsrt/vehicle_position.aspx
+gtfs_url_trip_update:http://percorsieorari.gtt.to.it/das_gtfsrt/trip_update.aspx
+gtfs_url_alert:http://percorsieorari.gtt.to.it/das_gtfsrt/alerts.aspx
+auth_required:false
+country_code:IT
+local_code:piemonte
+feed_id:GTT
+routeParameter:METROU

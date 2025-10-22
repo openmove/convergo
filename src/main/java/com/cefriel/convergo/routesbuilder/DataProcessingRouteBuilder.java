@@ -105,7 +105,7 @@ public class DataProcessingRouteBuilder extends RouteBuilder{
 
 		from("direct:processGtfsFeeds")
 			.id("netexGtfsFeedProcessing")
-			//Check if map exists for the specified operator
+			//Check if map exists for the specified feed
 			.process(exchange->{
 	        	String operatorId = exchange.getIn().getHeader(Utils.REST_GTFS_OPERATOR_PARAM, String.class);
 
@@ -117,7 +117,7 @@ public class DataProcessingRouteBuilder extends RouteBuilder{
 	    		if (map == null) {
 	    			throw new HttpOperationFailedException(exchange.getIn().getHeader("CamelHttpUri",String.class), 
 	    												   Utils.HTTP_STATUS_CODE_NOT_FOUND, null, null, null, 
-	    												   new Gson().toJson(new RestResponse(Utils.HTTP_STATUS_CODE_NOT_FOUND, "No map found for the specified operator!", "Specified operator ["+operatorId+"]")));
+	    												   new Gson().toJson(new RestResponse(Utils.HTTP_STATUS_CODE_NOT_FOUND, "No map found for the specified feed!", "Specified feed ["+operatorId+"]")));
 	    		}	
 	    		
 	    		if(exchange.getIn().getBody() == null) {
@@ -175,7 +175,7 @@ public class DataProcessingRouteBuilder extends RouteBuilder{
 		    .wireTap("seda:executeNetexConversion")
 		    .setHeader(Exchange.CONTENT_TYPE, constant("application/json"))
 		    .setBody(simple(new Gson().toJson(new RestResponse(Utils.HTTP_STATUS_CODE_SUCCESS, 
-		    												  "GTFS feeds for [${header.operator}] loaded correctly and conversion started. The conversion may take time. Check the status with the dedicated REST API using the conversion ID",
+		    												  "GTFS feeds for [${header."+Utils.REST_GTFS_OPERATOR_PARAM+"}] loaded correctly and conversion started. The conversion may take time. Check the status with the dedicated REST API using the conversion ID",
 		    												  "${exchangeProperty."+Utils.CAMEL_PROPERTY_NETEX_CONVERSION_ID+"}"))));
 				
 		/**

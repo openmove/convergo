@@ -11,4 +11,4 @@ WORKDIR /home
 
 COPY --from=builder /app/target/convergo.jar /home
 
-CMD ["java","-jar","/home/convergo.jar"]
+CMD ["java","-Xmx8g","-jar","/home/convergo.jar"]

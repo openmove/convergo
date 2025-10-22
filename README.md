@@ -48,10 +48,6 @@ The component can be easily extended by implementing additional mapping rules or
  
 The flexibility of Camel pipelines also enables a customization of the existing pipelines (e.g., for the retrieval of data from additional data sources to execute the mapping).
 
-### Requirements
-
-For the average case, it is recommended to use machines with at least 8GB of RAM to execute the converter. However, it is advisable to use machines with 16GB/32GB of RAM if processing large GTFS files. If used only to support a limited amount of GTFS-RT feeds, the converter can run smoothly with 4GB of RAM.
-
 ## Build and Execution
 
 A Docker image is made available via the GitHub Docker Registry and can be executed using the [docker-compose.yaml](./docker-compose.yaml) file. Alternatively, a [Dockerfile](./Dockerfile) is provided to build the image from the source code.
@@ -59,6 +55,12 @@ A Docker image is made available via the GitHub Docker Registry and can be execu
 To run the compiled JAR file or perform a manual build of the project, the following artefacts should be installed:
 - Java Development Kit (JDK): Version 17 or higher (required for both JAR execution and building)
 - Apache Maven: Version 3.9.5 (required for manual project compilation and dependency management)
+
+### Requirements
+
+For the average case, it is recommended to use machines with at least 8GB of RAM to execute the converter. However, it is advisable to use machines with 16GB/32GB of RAM if processing large GTFS files. If used only to support a limited amount of GTFS-RT feeds, the converter can run smoothly with 4GB of RAM.
+
+Please note that you may want to adjust the JVM memory directives for executing the JAR or the Docker container (default: `-Xmx8g`).
 
 ## Usage Notes
 
@@ -102,7 +104,7 @@ The map file contains essential information for the converter to perform the con
 
 The map should be named `map-[feed_id].txt` and follow the configuration detailed in the [CONFIG.md](./config/CONFIG.md) file.
 
-An example is made available in the [config](./config) folder for the Gruppo Torinese Trasporti (GTT). The corresponding GTFS file can be downloaded from [here](https://mobilitydatabase.org/feeds/gtfs/mdb-2687) to test the converter.
+An example is made available in the [config](./config) folder for the Gruppo Torinese Trasporti (GTT). The corresponding GTFS file can be downloaded from [here](https://mobilitydatabase.org/feeds/gtfs/mdb-2687) to test the converter. Note that the provided configuration only generates the NeTEx output for a specific route to limit resource requirements, you can remove the `routeParameter` variable from the config to get the complete output.
 
 ### Converter Files
 

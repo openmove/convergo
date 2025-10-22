@@ -37,7 +37,7 @@ public class Utils {
 	public static final String REST_PATH_SIRI_SERVICE_ALERT = "/siri-sx";
 	public static final String REST_PATH_NETEX_CONVERSION = "/gtfs/feed/upload/";
 	public static final String REST_PATH_RETRIEVE_NETEX_CONVERSION = "/netex/";
-	public static final String REST_GTFS_OPERATOR_PARAM = "operator";
+	public static final String REST_GTFS_OPERATOR_PARAM = "feed";
 	public static final String REST_GTFS_OPERATOR_PATH = "{" + REST_GTFS_OPERATOR_PARAM + "}";
 	public static final String REST_NETEX_CONVERSION_ID_PARAM = "conversionId";
 	public static final String REST_NETEX_CONVERSION_ID_PATH = "{" + REST_NETEX_CONVERSION_ID_PARAM + "}";
@@ -190,7 +190,7 @@ public class Utils {
 			configMap = new TemplateMap(mapFilePath, false);			
 		}
 		catch (Exception e) {
-			log.error("Error: Unable to find map file for the operator "+operatorId,e);
+			log.error("Error: Unable to find map file for the feed "+operatorId,e);
 		}	
 		return configMap;
 	}

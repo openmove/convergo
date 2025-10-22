@@ -24,7 +24,7 @@ public class ParseSiriUrlsProcessor implements Processor {
 		if (map == null) {
 			throw new HttpOperationFailedException(exchange.getIn().getHeader("CamelHttpUri",String.class), 
 												   Utils.HTTP_STATUS_CODE_NOT_FOUND, null, null, null, 
-												   new Gson().toJson(new RestResponse(Utils.HTTP_STATUS_CODE_NOT_FOUND, "No map found for the specified operator!", "Specified operator ["+operatorId+"]")));
+												   new Gson().toJson(new RestResponse(Utils.HTTP_STATUS_CODE_NOT_FOUND, "No map found for the specified feed!", "Specified feed ["+operatorId+"]")));
 		}
 		
 		String gtfsSourceDataUrl ="";
@@ -38,7 +38,7 @@ public class ParseSiriUrlsProcessor implements Processor {
 			if(gtfsSourceDataUrl==null || gtfsSourceDataUrl.equals("")) {
     			throw new HttpOperationFailedException(exchange.getIn().getHeader("CamelHttpUri",String.class), 
 						   Utils.HTTP_STATUS_CODE_NOT_FOUND, null, null, null, 
-						   new Gson().toJson(new RestResponse(Utils.HTTP_STATUS_CODE_NOT_FOUND, "No URL specified in the map for retrieving GTFS data related to Vehicle Position!", "Specified operator ["+operatorId+"]")));
+						   new Gson().toJson(new RestResponse(Utils.HTTP_STATUS_CODE_NOT_FOUND, "No URL specified in the map for retrieving GTFS data related to Vehicle Position!", "Specified feed ["+operatorId+"]")));
 			}
 			
 			//Set property gtfs endpoint url for vehicle positions
@@ -53,7 +53,7 @@ public class ParseSiriUrlsProcessor implements Processor {
 			if(gtfsSourceDataUrl==null || gtfsSourceDataUrl.equals("")) {
     			throw new HttpOperationFailedException(exchange.getIn().getHeader("CamelHttpUri",String.class), 
 						   Utils.HTTP_STATUS_CODE_NOT_FOUND, null, null, null, 
-						   new Gson().toJson(new RestResponse(Utils.HTTP_STATUS_CODE_NOT_FOUND, "No URL specified in the map for retrieving GTFS data related to Trip Update!", "Specified operator ["+operatorId+"]")));
+						   new Gson().toJson(new RestResponse(Utils.HTTP_STATUS_CODE_NOT_FOUND, "No URL specified in the map for retrieving GTFS data related to Trip Update!", "Specified feed ["+operatorId+"]")));
 			}	    			
 
 			//Set property gtfs endpoint url for trip updates
@@ -68,7 +68,7 @@ public class ParseSiriUrlsProcessor implements Processor {
 			if(gtfsSourceDataUrl==null || gtfsSourceDataUrl.equals("")) {
     			throw new HttpOperationFailedException(exchange.getIn().getHeader("CamelHttpUri",String.class), 
 						   Utils.HTTP_STATUS_CODE_NOT_FOUND, null, null, null, 
-						   new Gson().toJson(new RestResponse(Utils.HTTP_STATUS_CODE_NOT_FOUND, "No URL specified in the map for retrieving GTFS data related to Service Alert!", "Specified operator ["+operatorId+"]")));
+						   new Gson().toJson(new RestResponse(Utils.HTTP_STATUS_CODE_NOT_FOUND, "No URL specified in the map for retrieving GTFS data related to Service Alert!", "Specified feed ["+operatorId+"]")));
 			}	
 			//Set property gtfs endpoint url for service alerts
 			exchange.setProperty(Utils.CAMEL_PROPERTY_GTFS_URL, gtfsSourceDataUrl);	 
@@ -91,7 +91,7 @@ public class ParseSiriUrlsProcessor implements Processor {
 		if(!new File(mapFile).exists()) {
 			throw new HttpOperationFailedException(exchange.getIn().getHeader("CamelHttpUri",String.class), 
 					   Utils.HTTP_STATUS_CODE_NOT_FOUND, null, null, null, 
-					   new Gson().toJson(new RestResponse(Utils.HTTP_STATUS_CODE_NOT_FOUND, "No map available for the specified operator!", "Specified operator ["+operatorId+"]")));
+					   new Gson().toJson(new RestResponse(Utils.HTTP_STATUS_CODE_NOT_FOUND, "No map available for the specified feed!", "Specified feed ["+operatorId+"]")));
 		}
 		String mapBeanName = Utils.MAP_COMMON_FILE_PATH + operatorId;
 		//Create chimera bean for the operator map

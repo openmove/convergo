@@ -9,7 +9,7 @@
 	<properties>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 		<project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
-		<chimera.version>4.5.2</chimera.version>
+		<chimera.version>4.5.3</chimera.version>
 		<mainClass>com.cefriel.chimera.camel.CamelMain</mainClass>	
 	</properties>
 	

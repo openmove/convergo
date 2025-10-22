@@ -15,7 +15,7 @@ tags:
 - name: /convergo
   description: "API for retrieving/loading feeds and initializing conversion"
 paths:
-  /convergo/gtfs/feed/upload/{feed_id}:
+  /convergo/gtfs/feed/upload/{feed}:
     post:
       tags:
       - /convergo
@@ -28,7 +28,7 @@ paths:
        
        The conversion is executed asynchronously as it can take a long time depending on the size of the loaded GTFS feeds. The call returns an identifier in case of success to check the conversion status with the dedicated REST API
       parameters:
-      - name: feed_id
+      - name: feed
         in: path
         description: Identifier of the GTFS/GTFS-RT feeds loaded. Must be equivalent to the one used in the map name. 
         required: true
@@ -70,7 +70,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"          
         '404':
-          description: In case there is no map for the feed_id specified in the call
+          description: In case there is no map for the feed specified in the call
           content:
             application/json:
               schema:
@@ -111,7 +111,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/conversion_in_progress"   
 
-  /convergo/siri-et/{feed_id}:
+  /convergo/siri-et/{feed}:
     get:
       tags:
       - /convergo
@@ -122,9 +122,9 @@ paths:
         
         It is possible to specify through the optional parameter whether to also integrate static GTFS data in the conversion.
       parameters:
-      - name: feed_id
+      - name: feed
         in: path
-        description: Identifier of the feed_id related to <b>Trip updates</b> to be converted to the SIRI standard. Must be equivalent to the one used in the map name. 
+        description: Identifier of the feed related to <b>Trip updates</b> to be converted to the SIRI standard. Must be equivalent to the one used in the map name. 
         required: true
         schema:
           type: string
@@ -152,7 +152,7 @@ paths:
         '500':
           description: In case an error occurs inside the converter.
    
-  /convergo/siri-sx/{feed_id}:
+  /convergo/siri-sx/{feed}:
     get:
       tags:
       - /convergo
@@ -163,9 +163,9 @@ paths:
         
         It is possible to specify through the optional parameter whether to also integrate static GTFS data in the conversion.
       parameters:
-      - name: feed_id
+      - name: feed
         in: path
-        description: Identifier of the feed_id related to <b>Service alerts</b> to be converted to the SIRI standard. Must be equivalent to the one used in the map name. 
+        description: Identifier of the feed related to <b>Service alerts</b> to be converted to the SIRI standard. Must be equivalent to the one used in the map name. 
         required: true
         schema:
           type: string
@@ -192,7 +192,7 @@ paths:
                 $ref: "#/components/schemas/Error"
         '500':
           description: In case an error occurs inside the converter.
-  /convergo/siri-vm/{feed_id}:
+  /convergo/siri-vm/{feed}:
     get:
       tags:
       - /convergo
@@ -203,9 +203,9 @@ paths:
         
         It is possible to specify through the optional parameter whether to also integrate static GTFS data in the conversion.
       parameters:
-      - name: feed_id
+      - name: feed
         in: path
-        description: Identifier of the feed_id related to <b>Vehicle positions</b> to be converted to the SIRI standard. Must be equivalent to the one used in the map name.
+        description: Identifier of the feed related to <b>Vehicle positions</b> to be converted to the SIRI standard. Must be equivalent to the one used in the map name.
         required: true
         schema:
           type: string
@@ -252,10 +252,10 @@ components:
           example: 200
         message:
           type: string
-          example: GTFS feeds for [feed_id] loaded correctly and conversion started. The conversion may take time. Check the status with the dedicated REST API using the conversion ID
+          example: GTFS feeds for [feed] loaded correctly and conversion started. The conversion may take time. Check the status with the dedicated REST API using the conversion ID
         details:
           type: string
-          example: "[feed_id]_1234567890"
+          example: "[feed]_1234567890"
     conversion_in_progress:
       type: object
       properties:
@@ -268,4 +268,4 @@ components:
           example: "The NeTEx conversion is still in progress...."
         details:
           type: string
-          example: "Conversion ID: [feed_id]_1234567890"
+          example: "Conversion ID: [feed]_1234567890"
