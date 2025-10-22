@@ -418,8 +418,9 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
 #end
 #if($map.local_code)
     #set ($localCode = $functions.getRegionCode($map.local_code))
+    #set ($locationCode = $countryCode + ":" + $localCode)
 #else
-    ERROR: "Provide [local_code] in the configuration map."
+    #set ($locationCode = $countryCode)
 #end
 
 #if ($map.feed_id)
@@ -435,12 +436,12 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
 #if ($map.participant_ref)
     #set($participant_ref = $map.participant_ref)
 #else
-    #set($participant_ref = $countryCode + ":" + $localCode + "-RAP")
+    #set($participant_ref = $locationCode + "-RAP")
 #end
 #if ($map.description)
     #set ($description = $map.description)
 #else
-    #set ($description = $participant_ref + " " + $feedInfo.feed_publisher_name + " - NeTEx Italian Profile")
+    #set ($description = $participant_ref + " - NeTEx Italian Profile")
 #end
 
 #* CODESPACE *#
@@ -457,7 +458,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
 #if ($map.service_calendar_name)
     #set($service_calendar_name = $map.service_calendar_name)
 #else
-    #set($service_calendar_name = $feed_id + " Service Calendar")
+    #set($service_calendar_name = "Service Calendar")
     #if($start_date && $end_date)
         #set($service_calendar_name = $service_calendar_name + " from " + $start_date + " to " + $end_date)
     #end
@@ -698,7 +699,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
     #else
         #set($access = "false")
     #end
-    <AccessibilityAssessment id="$countryCode:$localCode:AccessibilityAssessment:$feed_id:$entity_id" version="$accessibility_assessment_version">
+    <AccessibilityAssessment id="$locationCode:AccessibilityAssessment:$feed_id:$entity_id" version="$accessibility_assessment_version">
         <MobilityImpairedAccess>$access</MobilityImpairedAccess>
         <limitations>
             <AccessibilityLimitation>
@@ -713,13 +714,13 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
 #set($stop = $mStopById.get($stop_id))
 #if($stop)
     #if($stop.location_type == "0" || !$stop.location_type)
-        <PlaceRef ref="$countryCode:$localCode:Quay:$feed_id:$stop_id"/>
+        <PlaceRef ref="$locationCode:Quay:$feed_id:$stop_id"/>
     #elseif($stop.location_type == "2")
-        <PlaceRef ref="$countryCode:$localCode:StopPlaceEntrance:$feed_id:$stop_id"/>
+        <PlaceRef ref="$locationCode:StopPlaceEntrance:$feed_id:$stop_id"/>
     #elseif($stop.location_type == "3")
-        <PlaceRef ref="$countryCode:$localCode:PathJunction:$feed_id:$stop_id"/>
+        <PlaceRef ref="$locationCode:PathJunction:$feed_id:$stop_id"/>
     #elseif($stop.location_type == "4")
-        <PlaceRef ref="$countryCode:$localCode:BoardingPosition:$feed_id:$stop_id"/>
+        <PlaceRef ref="$locationCode:BoardingPosition:$feed_id:$stop_id"/>
     #else
         ERROR: "Provided [stop_id] in pathways.txt can not be rendered: $stop_id"
     #end
@@ -734,7 +735,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
     <ParticipantRef>$participant_ref</ParticipantRef>
     <Description>$description</Description>
     <dataObjects>
-		<CompositeFrame id="epd:$countryCode:$localCode:CompositeFrame_EU_PI_LINE_OFFER:EPIP:$codespace_id" version="$line_offer_composite_frame_version">
+		<CompositeFrame id="epd:$locationCode:CompositeFrame_EU_PI_LINE_OFFER:EPIP:$codespace_id" version="$line_offer_composite_frame_version">
 			#if($start_date && $end_date)
             <ValidBetween>
 				<FromDate>$start_date</FromDate>
@@ -757,7 +758,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
 			</FrameDefaults>
             <frames>
                 #* TODO Not available in GTFS. Probably not relevant for OTP. *#
-                <GeneralFrame id="epd:$countryCode:$localCode:GeneralFrame_EU_CONTRACTS:$codespace_id" version="1">
+                <GeneralFrame id="epd:$locationCode:GeneralFrame_EU_CONTRACTS:$codespace_id" version="1">
                     <TypeOfFrameRef ref="netex:EU_CONTRACTS" versionRef="$general_frame_type_of_frame_version"/>
 					#*
                     <members>
@@ -768,16 +769,16 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                     *#
                 </GeneralFrame>
 #if($addServiceCalendarFrame)
-                <ServiceCalendarFrame id="epd:$countryCode:$localCode:ServiceCalendarFrame-EU_PI_CALENDAR:$feed_id" version="$service_calendar_frame_version">
+                <ServiceCalendarFrame id="epd:$locationCode:ServiceCalendarFrame-EU_PI_CALENDAR:$feed_id" version="$service_calendar_frame_version">
                     <TypeOfFrameRef ref="epip:EU_PI_CALENDAR" versionRef="$service_calendar_type_of_frame_version"/>
-                    <ServiceCalendar id="$countryCode:$localCode:ServiceCalendar:$feed_id" version="$service_calendar_version">
+                    <ServiceCalendar id="$locationCode:ServiceCalendar:$feed_id" version="$service_calendar_version">
                         <Name>$service_calendar_name</Name>
                         <FromDate>$functions.formatGTFSDate($calendarStartDate)</FromDate>
                         <ToDate>$functions.formatGTFSDate($calendarEndDate)</ToDate>
                         <dayTypes>
                             #foreach($entry in $calendar)
                             #set($days = $mCalendarDays[$entry.service_id])
-                            <DayType id="$countryCode:$localCode:DayType:$feed_id:$entry.service_id" version="$day_type_version">
+                            <DayType id="$locationCode:DayType:$feed_id:$entry.service_id" version="$day_type_version">
                                 <Name>$entry.service_id</Name>
                                 <Description>$entry.service_id</Description>
                                 #if($days)
@@ -793,7 +794,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                         </dayTypes>
                         <operatingPeriods>
                             #foreach($entry in $calendar)
-                            <UicOperatingPeriod id="$countryCode:$localCode:UicOperatingPeriod:$feed_id:$entry.service_id" version="$operating_period_version">
+                            <UicOperatingPeriod id="$locationCode:UicOperatingPeriod:$feed_id:$entry.service_id" version="$operating_period_version">
                                 <FromDate>$functions.formatGTFSDate($entry.start_date)T00:00:00</FromDate>
                                 <ToDate>$functions.formatGTFSDate($entry.end_date)T23:59:59</ToDate>
                                 <ValidDayBits>$mCalendarValidityBits[$entry.service_id]</ValidDayBits>
@@ -803,9 +804,9 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                         <dayTypeAssignments>
                             #set($day_type_assignment_order = 1)
                             #foreach($entry in $calendar)
-                            <DayTypeAssignment id="$countryCode:$localCode:DayTypeAssignment:$feed_id:$entry.service_id" version="$day_type_assignment_version" order="$day_type_assignment_order">
-                                <OperatingPeriodRef ref="$countryCode:$localCode:UicOperatingPeriod:$feed_id:$entry.service_id" version="$operating_period_version"/>
-                                <DayTypeRef ref="$countryCode:$localCode:DayType:$feed_id:$entry.service_id" version="$day_type_assignment_version"/>
+                            <DayTypeAssignment id="$locationCode:DayTypeAssignment:$feed_id:$entry.service_id" version="$day_type_assignment_version" order="$day_type_assignment_order">
+                                <OperatingPeriodRef ref="$locationCode:UicOperatingPeriod:$feed_id:$entry.service_id" version="$operating_period_version"/>
+                                <DayTypeRef ref="$locationCode:DayType:$feed_id:$entry.service_id" version="$day_type_assignment_version"/>
                             </DayTypeAssignment>
                             #set($day_type_assignment_order = $day_type_assignment_order + 1)
                             #end
@@ -814,7 +815,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                 </ServiceCalendarFrame>
 #end
 #if($addResourceFrame)
-                <ResourceFrame id="epd:$countryCode:$localCode:ResourceFrame_EU_PI_COMMON:$feed_id" version="$resource_frame_version">
+                <ResourceFrame id="epd:$locationCode:ResourceFrame_EU_PI_COMMON:$feed_id" version="$resource_frame_version">
                     <TypeOfFrameRef ref="epip:EU_PI_COMMON" versionRef="$resource_frame_type_of_frame_version "/>                
                         #*
                         <!--- Ruoli contrattuali collegati alle Authority ed ai JourneyAccounting. -->
@@ -825,13 +826,13 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                             #*
                             TODO Not available in GTFS. Probably not relevant for OTP.
 						    <Authority version="$authority_version">
-                                <!-- id="$countryCode:$localCode:Authority:$feed_id:$agency.agency_id" -->
+                                <!-- id="$locationCode:Authority:$feed_id:$agency.agency_id" -->
                                 <!-- Enti o soggetti economici privati titolari del contratto di servizio e che appaltano il servizio TPL alle aziende. -->
                             </Authority>
                             *#
                             #foreach($agency in $agencies)
                             #set($agencyTechnicalIdentifier = $agency.technical_identifier)
-                            <Operator id="$countryCode:$localCode:Operator:$feed_id:$agencyTechnicalIdentifier" version="$operator_version">
+                            <Operator id="$locationCode:Operator:$feed_id:$agencyTechnicalIdentifier" version="$operator_version">
                                 <Name>$agency.agency_name</Name>
                                 <ShortName>$agency.agency_id</ShortName>
                                 <ContactDetails>
@@ -840,7 +841,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                                     #if($agency.agency_url)<Url>$agency.agency_url</Url>#end
                                 </ContactDetails>
 							    <OrganisationType>$agency.agency_organisation_type</OrganisationType>
-							    <Address id="$countryCode:$localCode:Address:$feed_id:$agencyTechnicalIdentifier">
+							    <Address id="$locationCode:Address:$feed_id:$agencyTechnicalIdentifier">
 								    <CountryName>#if($agency.agency_country)$agency.agency_country#elseItalia#end</CountryName>
                                     #*
 								    <Street/>
@@ -886,7 +887,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                 </ResourceFrame>
 #end
 #if($addSiteFrame)
-                <SiteFrame id="epd:$countryCode:$localCode:SiteFrame_EU_PI_STOP:$feed_id" version="$site_frame_version">
+                <SiteFrame id="epd:$locationCode:SiteFrame_EU_PI_STOP:$feed_id" version="$site_frame_version">
                     <TypeOfFrameRef ref="epip:EU_PI_STOP" versionRef="$site_frame_type_of_frame_ref_version"/>
                         #*              
                         TODO Not available in GTFS. Probably not relevant for OTP.
@@ -905,7 +906,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                                 #set($foo = $lmStopByParentStation.put($stop.stop_id, $lstop))
                             #end
                             #if((($stop.location_type == "0" || !$stop.location_type) && !$stop.parent_station) || $stop.location_type == "1")
-                            <StopPlace id="$countryCode:$localCode:StopPlace:$feed_id:$stop.stop_id" version="$stop_place_version">
+                            <StopPlace id="$locationCode:StopPlace:$feed_id:$stop.stop_id" version="$stop_place_version">
                                 #if($stop.stop_name)<Name>$stop.stop_name</Name>#end
                                 #if($stop.stop_desc)<Description>$stop.stop_desc</Description>#end
                                 #*<ShortName></ShortName>*#
@@ -932,7 +933,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                                     #foreach($levelId in $levelIds)
                                     #set($l = $mLevelById.get($levelId))
                                     #if($l)
-                                    <Level id="$countryCode:$localCode:Level:$feed_id:${l.level_id}" version="$stop_place_version">
+                                    <Level id="$locationCode:Level:$feed_id:${l.level_id}" version="$stop_place_version">
                                         #if($l.level_name)
                                         <Name>$l.level_name</Name>
                                         #else
@@ -949,7 +950,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                                 #if($stopEntrances && !$stopEntrances.isEmpty())
                                 <entrances>
                                     #foreach($e in $stopEntrances)
-                                    <StopPlaceEntrance id="$countryCode:$localCode:StopPlaceEntrance:$feed_id:${e.stop_id}" version="$stop_place_version">
+                                    <StopPlaceEntrance id="$locationCode:StopPlaceEntrance:$feed_id:${e.stop_id}" version="$stop_place_version">
                                         #if($e.stop_name)<Name>$e.stop_name</Name>#end
                                         #if($e.stop_desc)<Description>$e.stop_desc</Description>#end
                                         #if($e.stop_lat && $e.stop_lon)
@@ -985,7 +986,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                                 <quays>
                                     #foreach($quay in $stopChildren)
                                     #if(!$quay.location_type || $quay.location_type == "0")
-                                    <Quay id="$countryCode:$localCode:Quay:$feed_id:$quay.stop_id" version="$stop_place_quay_version">
+                                    <Quay id="$locationCode:Quay:$feed_id:$quay.stop_id" version="$stop_place_quay_version">
                                         <Name>$quay.stop_name</Name>
                                         <Centroid>
                                             <Location>
@@ -994,7 +995,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                                             </Location>
                                         </Centroid>
                                         #if($quay.level_id)
-                                        <LevelRef ref="$countryCode:$localCode:Level:$feed_id:${quay.level_id}" version="$stop_place_version"/>
+                                        <LevelRef ref="$locationCode:Level:$feed_id:${quay.level_id}" version="$stop_place_version"/>
                                         #end
                                         #set ($quayType = $quayTypeMap[$quay.transport_mode])
                                         #if($quayType)
@@ -1020,7 +1021,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                                         #if(!$boardingPositionsList.isEmpty())
                                         <boardingPositions>
                                             #foreach($bp in $boardingPositionsList)
-                                            <BoardingPosition id="$countryCode:$localCode:BoardingPosition:$feed_id:$bp.stop_id">
+                                            <BoardingPosition id="$locationCode:BoardingPosition:$feed_id:$bp.stop_id">
                                                 <Label>#if($bp.stop_name)$bp.stop_name#else$bp.stop_id#end</Label>
                                                 #set($quayType = $quayTypeMap[$quay.transport_mode])
                                                 #if($quayType == "railPlatform")
@@ -1047,7 +1048,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                                 #if(!$stopPaths.isEmpty())
                                 <pathLinks>
                                     #foreach($path in $stopPaths)
-                                    <PathLink id="$countryCode:$localCode:PathLink:$feed_id:$path.pathway_id">
+                                    <PathLink id="$locationCode:PathLink:$feed_id:$path.pathway_id">
                                         <Name>PathLink $path.pathway_id</Name>
                                         <From>
                                             #renderPlaceRef($path.from_stop_id)
@@ -1081,7 +1082,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                                 #if($stopPathJunctions && !$stopPathJunctions.isEmpty())
                                 <pathJunctions>
                                     #foreach($junction in $stopPathJunctions)
-                                    <PathJunction version="any" id="$countryCode:$localCode:PathJunction:$feed_id:$junction.stop_id">
+                                    <PathJunction version="any" id="$locationCode:PathJunction:$feed_id:$junction.stop_id">
                                         #if($junction.stop_name)<Name>$junction.stop_name</Name>#end
                                         #if($junction.stop_desc)<Description>$junction.stop_desc</Description>#end
                                         #if($junction.stop_lat && $junction.stop_lon)
@@ -1109,7 +1110,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                 </SiteFrame>
 #end
 #if($addServiceFrame)
-                <ServiceFrame id="epd:$countryCode:$localCode:ServiceFrame_EU_PI_NETWORK:$codespace_id" version="$service_frame_version">
+                <ServiceFrame id="epd:$locationCode:ServiceFrame_EU_PI_NETWORK:$codespace_id" version="$service_frame_version">
                     <TypeOfFrameRef ref="epip:EU_PI_NETWORK" versionRef="1"/>
                     #*
                     TODO Not available in GTFS. Probably not relevant for OTP.
@@ -1129,8 +1130,8 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                         #else
                             #set ($agencyRef = $route.agency_id)
                         #end
-                        <Route id="$countryCode:$localCode:Route:$feed_id:$trip.trip_id" version="$route_version">
-                            <LineRef ref="$countryCode:$localCode:Line:$feed_id:$route.route_id" version="$line_version"/>
+                        <Route id="$locationCode:Route:$feed_id:$trip.trip_id" version="$route_version">
+                            <LineRef ref="$locationCode:Line:$feed_id:$route.route_id" version="$line_version"/>
                             #set($pointsInSequence = $lmStopTimesByTrip.get($trip.trip_id))
                             <pointsInSequence>
                                 #foreach($pointOnRoute in $pointsInSequence)
@@ -1139,8 +1140,8 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                                     #set($pointOnRouteOrder = $pointOnRoute.stop_sequence)
                                 #end
                                 #set($pointOnRouteId = $trip.trip_id + "-" + $pointOnRoute.stop_id + "-" + $pointOnRouteOrder)
-                                <PointOnRoute id="$countryCode:$localCode:Line:$feed_id:$pointOnRouteId" order="$pointOnRouteOrder" version="$route_version">
-                                    <RoutePointRef ref="$countryCode:$localCode:ScheduledStopPoint:$feed_id:$pointOnRoute.stop_id" version="$route_version"/>
+                                <PointOnRoute id="$locationCode:Line:$feed_id:$pointOnRouteId" order="$pointOnRouteOrder" version="$route_version">
+                                    <RoutePointRef ref="$locationCode:ScheduledStopPoint:$feed_id:$pointOnRoute.stop_id" version="$route_version"/>
                                 </PointOnRoute>
                                 #end
                             </pointsInSequence>
@@ -1149,7 +1150,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                     </routes>
                     <lines>
                         #foreach($route in $routes)
-                        <Line id="$countryCode:$localCode:Line:$feed_id:$route.route_id" version="$line_version">
+                        <Line id="$locationCode:Line:$feed_id:$route.route_id" version="$line_version">
                             <Name>$route.route_long_name</Name>
                             <ShortName>$route.route_short_name</ShortName>
                             #if($route.route_desc)
@@ -1161,7 +1162,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                             #end
                             <PublicCode>$route.route_short_name</PublicCode>
                             <PrivateCode>$route.route_id</PrivateCode>
-                            <OperatorRef ref="$countryCode:$localCode:Operator:$feed_id:$route.agency_id" version="$operator_ref_version"/>
+                            <OperatorRef ref="$locationCode:Operator:$feed_id:$route.agency_id" version="$operator_ref_version"/>
                             #* Not defined in the NeTEX italian profile *#
                             #if($route.route_color || $route.route_text_color)
 							<Presentation>
@@ -1191,7 +1192,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                     <scheduledStopPoints>
                         #foreach($stopId in $mStopTimesByStopId.keySet())
                         #set($stop = $mStopById.get($stopId))
-                        <ScheduledStopPoint id="$countryCode:$localCode:ScheduledStopPoint:$feed_id:$stop.stop_id" version="$scheduled_stop_point_version">
+                        <ScheduledStopPoint id="$locationCode:ScheduledStopPoint:$feed_id:$stop.stop_id" version="$scheduled_stop_point_version">
                             <Name>$stop.stop_name</Name>
                             <Location>
                                 <Longitude>$stop.stop_lon</Longitude>
@@ -1199,7 +1200,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                             </Location>
                             #if($stop.zone_id)
                             <tariffZones>
-                                <TariffZoneRef ref="$countryCode:$localCode:TariffZone:$feed_id:$stop.zone_id" version="$tariff_zone_version"/>
+                                <TariffZoneRef ref="$locationCode:TariffZone:$feed_id:$stop.zone_id" version="$tariff_zone_version"/>
                             </tariffZones>
                             #end
                             #if($stop.stop_desc)<Description>$stop.stop_desc</Description>#end
@@ -1245,7 +1246,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                                     #set($nextStopSequence = $foreach.count + 1)
                                     #set($serviceLinkId = $tripSeq.stop_id + "-" + $foreach.count + "-" + $toPointStopId + "-" + $nextStopSequence)
                                 #end
-                                <ServiceLink id="$countryCode:$localCode:ServiceLink:$feed_id:$tripId-$serviceLinkId" version="$service_link_version">
+                                <ServiceLink id="$locationCode:ServiceLink:$feed_id:$tripId-$serviceLinkId" version="$service_link_version">
                                     #if($fromPointShapeDistanceTraveled && $toPointShapeDistanceTraveled)
                                     <Distance>$math.round($math.sub($toPointShapeDistanceTraveled,$fromPointShapeDistanceTraveled))</Distance>
                                     #elseif($toPointShapeDistanceTraveled)
@@ -1256,8 +1257,8 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                                         <gml:posList>$lineString</gml:posList>
                                     </gml:LineString>
                                     #end
-                                    <FromPointRef ref="$countryCode:$localCode:ScheduledStopPoint:$feed_id:$tripSeq.stop_id" version="$service_link_version"/>
-                                    <ToPointRef ref="$countryCode:$localCode:ScheduledStopPoint:$feed_id:$toPointStopId" version="$service_link_version"/>
+                                    <FromPointRef ref="$locationCode:ScheduledStopPoint:$feed_id:$tripSeq.stop_id" version="$service_link_version"/>
+                                    <ToPointRef ref="$locationCode:ScheduledStopPoint:$feed_id:$toPointStopId" version="$service_link_version"/>
                                     #if($tripSeq.transport_mode)
                                     <VehicleMode>$tripSeq.transport_mode</VehicleMode>
                                     #end
@@ -1276,7 +1277,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                         #set($mStopByZone = $functions.getMap($stops,"zone_id"))
                         #foreach($zone in $mStopByZone.keySet())
                         #if($functions.checkString($zone))
-                        <TariffZone id="$countryCode:$localCode:TariffZone:$feed_id:$zone" version="$tariff_zone_version">
+                        <TariffZone id="$locationCode:TariffZone:$feed_id:$zone" version="$tariff_zone_version">
                             <Name>$zone</Name>
                         </TariffZone>
                         #end
@@ -1286,14 +1287,14 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                     #set($order = 1)
                     #foreach($stopId in $mStopTimesByStopId.keySet())
                         #set($stop = $mStopById.get($stopId))
-                        <PassengerStopAssignment order="$order" id="$countryCode:$localCode:PassengerStopAssignment:$feed_id:$stop.stop_id" version="$stop_assign_passenger_stop_assign_version">
-                            <ScheduledStopPointRef ref="$countryCode:$localCode:ScheduledStopPoint:$feed_id:$stop.stop_id" version="$scheduled_stop_point_version"/>
+                        <PassengerStopAssignment order="$order" id="$locationCode:PassengerStopAssignment:$feed_id:$stop.stop_id" version="$stop_assign_passenger_stop_assign_version">
+                            <ScheduledStopPointRef ref="$locationCode:ScheduledStopPoint:$feed_id:$stop.stop_id" version="$scheduled_stop_point_version"/>
                             #if($stop.parent_station)
-                            <StopPlaceRef ref="$countryCode:$localCode:StopPlace:$feed_id:$stop.parent_station" version="$stop_place_version"/>
+                            <StopPlaceRef ref="$locationCode:StopPlace:$feed_id:$stop.parent_station" version="$stop_place_version"/>
                             #else
-                            <StopPlaceRef ref="$countryCode:$localCode:StopPlace:$feed_id:$stop.stop_id" version="$stop_place_version"/>
+                            <StopPlaceRef ref="$locationCode:StopPlace:$feed_id:$stop.stop_id" version="$stop_place_version"/>
                             #end
-                            <QuayRef ref="$countryCode:$localCode:Quay:$feed_id:$stop.stop_id" version="$stop_place_quay_version"/>
+                            <QuayRef ref="$locationCode:Quay:$feed_id:$stop.stop_id" version="$stop_place_quay_version"/>
                         </PassengerStopAssignment>
                         #set($order = $order + 1)
                     #end
@@ -1309,7 +1310,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                             #set($tripSequenceSize = $tripSequence.size())
                             #set($trip.trip_distance = $math.round($tripSequence[$tripSequenceSize - 1].shape_dist_traveled))
                         #end
-                        <ServiceJourneyPattern id="$countryCode:$localCode:ServiceJourneyPattern:$feed_id:$tripId" version="$service_journey_pattern_version">
+                        <ServiceJourneyPattern id="$locationCode:ServiceJourneyPattern:$feed_id:$tripId" version="$service_journey_pattern_version">
                             #set($tripName = "Trip " + $tripId)
                             #if($trip.direction_id)
                                 #set($tripName = $tripName + " [direction: " + $trip.direction_id + "]")
@@ -1327,7 +1328,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                             #end
                             <PrivateCode>$tripId</PrivateCode>
                             <RouteView>
-                                <LineRef ref="$countryCode:$localCode:Line:$feed_id:$tripRoute.route_id" version="$line_version"/>
+                                <LineRef ref="$locationCode:Line:$feed_id:$tripRoute.route_id" version="$line_version"/>
                             </RouteView>
                             #if($trip.direction_id)
                             <DirectionType>$functions.getDirection($trip.direction_id)</DirectionType>
@@ -1364,8 +1365,8 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                                 #if(!$tripSeq.stop_sequence)
                                     #set($tripSeq.stop_sequence = $foreach.index + 1)
                                 #end
-                                <StopPointInJourneyPattern id="$countryCode:$localCode:StopPointInJourneyPattern:$feed_id:$tripId:$stopId:$tripSeq.stop_sequence" order="$tripSeq.stop_sequence" version="$stop_point_in_journey_pattern_version">
-                                    <ScheduledStopPointRef ref="$countryCode:$localCode:ScheduledStopPoint:$feed_id:$stopId" version="$scheduled_stop_point_ref_version"/>
+                                <StopPointInJourneyPattern id="$locationCode:StopPointInJourneyPattern:$feed_id:$tripId:$stopId:$tripSeq.stop_sequence" order="$tripSeq.stop_sequence" version="$stop_point_in_journey_pattern_version">
+                                    <ScheduledStopPointRef ref="$locationCode:ScheduledStopPoint:$feed_id:$stopId" version="$scheduled_stop_point_ref_version"/>
                                     #if(!$foreach.last)
                                     #set($nextStopIndex = $foreach.index + 1)
                                     #set($toPointStopId = $tripSequence[$nextStopIndex].stop_id)
@@ -1376,7 +1377,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                                         #set($nextStopSequence = $foreach.count + 1)
                                         #set($serviceLinkId = $tripSeq.stop_id + "-" + $foreach.count + "-" + $toPointStopId + "-" + $nextStopSequence)
                                     #end
-                                    <OnwardServiceLinkRef ref="$countryCode:$localCode:ServiceLink:$feed_id:$tripId-$serviceLinkId" version="$service_link_version"/>
+                                    <OnwardServiceLinkRef ref="$locationCode:ServiceLink:$feed_id:$tripId-$serviceLinkId" version="$service_link_version"/>
                                     #end
                                     <ForAlighting>$isforAlighting</ForAlighting>
                                     <ForBoarding>$isforBoarding</ForBoarding>
@@ -1396,7 +1397,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
 #end
 #if($addTimeTableFrame)
                 #* TODO Check usage of block_id in trips.txt and how to map it (BlockRef) *#
-                <TimetableFrame id="epd:$countryCode:$localCode:TimetableFrame_EU_PI_TIMETABLE:$codespace_id" version="$timetable_frame_version">
+                <TimetableFrame id="epd:$locationCode:TimetableFrame_EU_PI_TIMETABLE:$codespace_id" version="$timetable_frame_version">
                     <TypeOfFrameRef ref="epip:EU_PI_TIMETABLE" versionRef="$timetable_frame_type_frame_ref_version"/>
                     <vehicleJourneys>
                     #foreach($trip in $trips)
@@ -1406,7 +1407,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                             #* TODO ArrivalTime not requested in NeTEx italian profile *#
                             #set($arrivalTime = $tripSequence[$tripSequence.size() - 1].arrival_time)
                             #set($departureTime = $tripSequence[0].departure_time)
-                            <ServiceJourney id="$countryCode:$localCode:ServiceJourney:$feed_id:$tripId" version="$service_journey_version">
+                            <ServiceJourney id="$locationCode:ServiceJourney:$feed_id:$tripId" version="$service_journey_version">
                                 #if($trip.trip_name)
                                 <Name>$trip.trip_name</Name>
                                 #end
@@ -1428,18 +1429,18 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                                 #end
                                 <JourneyDuration>$functions.getJourneyDuration($arrivalTime, $departureTime)</JourneyDuration>
                                 <dayTypes>
-                                    <DayTypeRef ref="$countryCode:$localCode:DayType:$feed_id:$trip.service_id" version="$day_type_ref_version"/>
+                                    <DayTypeRef ref="$locationCode:DayType:$feed_id:$trip.service_id" version="$day_type_ref_version"/>
                                 </dayTypes>
-                                <ServiceJourneyPatternRef ref="$countryCode:$localCode:ServiceJourneyPattern:$feed_id:$tripId" version="$service_journey_pattern_ref_version"/>
-                                <OperatorRef ref="$countryCode:$localCode:Operator:$feed_id:$trip.agency_id" version="$operator_ref_version"/>
+                                <ServiceJourneyPatternRef ref="$locationCode:ServiceJourneyPattern:$feed_id:$tripId" version="$service_journey_pattern_ref_version"/>
+                                <OperatorRef ref="$locationCode:Operator:$feed_id:$trip.agency_id" version="$operator_ref_version"/>
                                 #if($trip.direction_id)
                                 <DirectionType>$functions.getDirection($trip.direction_id)</DirectionType>
                                 #end
                                 <passingTimes>
                                 #foreach($tripSeq in $tripSequence)
                                     #set ($stopId = $tripSeq.stop_id)
-                                    <TimetabledPassingTime id="$countryCode:$localCode:TimetabledPassingTime:$feed_id:$tripId:$stopId:$tripSeq.stop_sequence" version="$timetabled_passing_time_version">
-                                    <StopPointInJourneyPatternRef ref="$countryCode:$localCode:StopPointInJourneyPattern:$feed_id:$tripId:$stopId:$tripSeq.stop_sequence" version="$stop_point_service_journey_pattern_ref_version"/>
+                                    <TimetabledPassingTime id="$locationCode:TimetabledPassingTime:$feed_id:$tripId:$stopId:$tripSeq.stop_sequence" version="$timetabled_passing_time_version">
+                                    <StopPointInJourneyPatternRef ref="$locationCode:StopPointInJourneyPattern:$feed_id:$tripId:$stopId:$tripSeq.stop_sequence" version="$stop_point_service_journey_pattern_ref_version"/>
                                     #if($tripSeq.arrival_time)
                                     <ArrivalTime>$functions.normalizeTime($tripSeq.arrival_time)</ArrivalTime>
                                     #set($isDayOffsetArrivalTime = $functions.getDayOffset($tripSeq.arrival_time))
@@ -1475,11 +1476,11 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                     #foreach($t in $validTransfers)
                         #set($transferId = $t.from_stop_id + "-" + $t.to_stop_id + "-" + $t.from_trip_id + "-" + $t.to_trip_id + "-" + $transferId)
                         #* MinimumTransferTime, StaySeated information not representable in NeTEx italian profile. *#
-                        <ServiceJourneyInterchange id="$countryCode:$localCode:ServiceJourneyInterchange:$feed_id:$transferId" version="$service_journey_interchange_version">
-                            <FromPointRef ref="$countryCode:$localCode:ScheduledStopPoint:$feed_id:$t.from_stop_id" version="$scheduled_stop_point_version"/>
-                            <ToPointRef ref="$countryCode:$localCode:ScheduledStopPoint:$feed_id:$t.to_stop_id" version="$scheduled_stop_point_version"/>
-                            <FromJourneyRef ref="$countryCode:$localCode:ServiceJourney:$feed_id:$t.from_trip_id" version="$scheduled_stop_point_version"/>
-                            <ToJourneyRef ref="$countryCode:$localCode:ServiceJourney:$feed_id:$t.to_trip_id" version="$scheduled_stop_point_version"/>
+                        <ServiceJourneyInterchange id="$locationCode:ServiceJourneyInterchange:$feed_id:$transferId" version="$service_journey_interchange_version">
+                            <FromPointRef ref="$locationCode:ScheduledStopPoint:$feed_id:$t.from_stop_id" version="$scheduled_stop_point_version"/>
+                            <ToPointRef ref="$locationCode:ScheduledStopPoint:$feed_id:$t.to_stop_id" version="$scheduled_stop_point_version"/>
+                            <FromJourneyRef ref="$locationCode:ServiceJourney:$feed_id:$t.from_trip_id" version="$scheduled_stop_point_version"/>
+                            <ToJourneyRef ref="$locationCode:ServiceJourney:$feed_id:$t.to_trip_id" version="$scheduled_stop_point_version"/>
                             #if($t.min_transfer_time)
                             <MinimumTransferTime>$functions.getISODuration($t.min_transfer_time)</MinimumTransferTime>
                             #end
@@ -1501,16 +1502,16 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                 </TimetableFrame>
 #end
 #if($addFareFrame)
-                <FareFrame id="epd:$countryCode:$localCode:FareFrame_EU_PI_FARE:$feed_id" version="$fare_frame_version">
+                <FareFrame id="epd:$locationCode:FareFrame_EU_PI_FARE:$feed_id" version="$fare_frame_version">
                     #if($fareAttributes && !$fareAttributes.isEmpty())
 					<tariffs>
-						<Tariff id="$countryCode:$localCode:Tariff:$feed_id" version="$tariff_version">
+						<Tariff id="$locationCode:Tariff:$feed_id" version="$tariff_version">
                             <fareStructureElements>
                             #* For each row in fare attributes, a fare structure element is created, but it differs depending on whether the route_id field or the origin_id and destination_id fields are populated in fare_rules *#
                             #foreach($fare in $fareAttributes)
                                 #* $rules returns all rules associated with a certain fare_id *#
                                 #set ($rules = $lmFareRules.get($fare.fare_id))
-								<FareStructureElement id="$countryCode:$localCode:FareStructureElement:$feed_id:$fare.fare_id" version="$fare_structure_element_version">
+								<FareStructureElement id="$locationCode:FareStructureElement:$feed_id:$fare.fare_id" version="$fare_structure_element_version">
                                     #set ($hasMatrixElements = "")
                                     #foreach($rule in $rules)
                                         #if($rule.origin_id && $rule.destination_id)
@@ -1521,16 +1522,16 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
 									<distanceMatrixElements>
 									#foreach($rule in $rules)
 										#if($rule.origin_id && $rule.destination_id)
-										<DistanceMatrixElementRef ref="$countryCode:$localCode:DistanceMatrixElement:$feed_id:$rule.origin_id-$rule.destination_id" version="$distance_matrix_element_version"/>
+										<DistanceMatrixElementRef ref="$locationCode:DistanceMatrixElement:$feed_id:$rule.origin_id-$rule.destination_id" version="$distance_matrix_element_version"/>
 										#end
 									#end
 									</distanceMatrixElements>
 									#end
-                                    <GenericParameterAssignment id="$countryCode:$localCode:GenericParameterAssignment:$feed_id:$fare.fare_id" order="1">
+                                    <GenericParameterAssignment id="$locationCode:GenericParameterAssignment:$feed_id:$fare.fare_id" order="1">
                                         <limitations>
                                             #if($fare.transfer_duration)
                                             #set($transferDuration = $functions.getISODuration($fare.transfer_duration))
-                                            <UsageValidityPeriodRef ref="$countryCode:$localCode:UsageValidityPeriod:$feed_id:$transferDuration" version="$usage_validity_period_version"/>
+                                            <UsageValidityPeriodRef ref="$locationCode:UsageValidityPeriod:$feed_id:$transferDuration" version="$usage_validity_period_version"/>
                                             #end
                                             #* TODO Not in the NeTEx Italian Profile *#
                                             <Interchanging>
@@ -1558,7 +1559,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                                         <validityParameters>
                                             #foreach($rule in $rules)
                                                 #if($rule.route_id)
-                                                <LineRef ref="$countryCode:$localCode:Line:$feed_id:$rule.route_id" version="$line_version"/>
+                                                <LineRef ref="$locationCode:Line:$feed_id:$rule.route_id" version="$line_version"/>
                                                 #end
                                             #end
                                         </validityParameters>
@@ -1574,9 +1575,9 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                                 #if($rule.origin_id && $rule.destination_id)
                                     #set($pairKey = $rule.origin_id + "-" + $rule.destination_id)
                                     #if(!$renderedPairs.containsKey($pairKey))
-                                        <DistanceMatrixElement id="$countryCode:$localCode:DistanceMatrixElement:$feed_id:$pairKey" version="$distance_matrix_element_version">
-                                            <StartTariffZoneRef ref="$countryCode:$localCode:TariffZone:$feed_id:$rule.origin_id" version="$tariff_zone_version"/>
-                                            <EndTariffZoneRef ref="$countryCode:$localCode:TariffZone:$feed_id:$rule.destination_id" version="$tariff_zone_version"/>
+                                        <DistanceMatrixElement id="$locationCode:DistanceMatrixElement:$feed_id:$pairKey" version="$distance_matrix_element_version">
+                                            <StartTariffZoneRef ref="$locationCode:TariffZone:$feed_id:$rule.origin_id" version="$tariff_zone_version"/>
+                                            <EndTariffZoneRef ref="$locationCode:TariffZone:$feed_id:$rule.destination_id" version="$tariff_zone_version"/>
                                         </DistanceMatrixElement>
                                         #set($foo = $renderedPairs.put($pairKey, true))
                                     #end
@@ -1588,10 +1589,10 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
 					</tariffs>
 					<validableElements>
 					#foreach($fare in $fareAttributes)
-						<ValidableElement id="$countryCode:$localCode:ValidableElement:$feed_id:$fare.fare_id" version="$validable_element_version">
+						<ValidableElement id="$locationCode:ValidableElement:$feed_id:$fare.fare_id" version="$validable_element_version">
 							<Name>Tariffa $fare.fare_id</Name>
 							<fareStructureElements>
-								<FareStructureElementRef ref="$countryCode:$localCode:FareStructureElement:$feed_id:$fare.fare_id" version="$fare_structure_element_version"/>
+								<FareStructureElementRef ref="$locationCode:FareStructureElement:$feed_id:$fare.fare_id" version="$fare_structure_element_version"/>
 							</fareStructureElements>
 						</ValidableElement>
 					#end
@@ -1607,7 +1608,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                     #foreach($transfer_duration in $mFareAttributesByTransferDuration.keySet())
                         #if($transfer_duration)
                         #set($transferDuration = $functions.getISODuration($transfer_duration))
-                        <UsageValidityPeriod id="$countryCode:$localCode:UsageValidityPeriod:$feed_id:$transferDuration" version="$usage_validity_period_version">
+                        <UsageValidityPeriod id="$locationCode:UsageValidityPeriod:$feed_id:$transferDuration" version="$usage_validity_period_version">
                             <StandardDuration>$transferDuration</StandardDuration>
                         </UsageValidityPeriod>
                         #end
@@ -1617,25 +1618,25 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
 					<fareProducts>
 						#* TODO usageValidityPeriod could be linked also to PreassignedFareProduct instead of FareStructureElement *#
 						#foreach($fare in $fareAttributes)
-						<PreassignedFareProduct id="$countryCode:$localCode:PreassignedFareProduct:$feed_id:$fare.fare_id" version="$preassigned_fare_product_version">
+						<PreassignedFareProduct id="$locationCode:PreassignedFareProduct:$feed_id:$fare.fare_id" version="$preassigned_fare_product_version">
 							<Name>Tariffa $fare.fare_id</Name>
 							<Description>Tariffa $fare.fare_id</Description>
 							<validableElements>
-								<ValidableElementRef ref="$countryCode:$localCode:ValidableElement:$feed_id:$fare.fare_id" version="$validable_element_version"/>
+								<ValidableElementRef ref="$locationCode:ValidableElement:$feed_id:$fare.fare_id" version="$validable_element_version"/>
 							</validableElements>
 						</PreassignedFareProduct>
 						#end
 					</fareProducts>
 					<fareTables>
 						#foreach($fare in $fareAttributes)
-						<FareTable id="$countryCode:$localCode:FareTable:$feed_id:$fare.fare_id" version="$fare_table_version">
+						<FareTable id="$locationCode:FareTable:$feed_id:$fare.fare_id" version="$fare_table_version">
 							<prices>
-								<FareStructureElementPrice id="$countryCode:$localCode:FareStructureElementPrice:$feed_id:$fare.fare_id" version="$fare_structure_element_price_version">
+								<FareStructureElementPrice id="$locationCode:FareStructureElementPrice:$feed_id:$fare.fare_id" version="$fare_structure_element_price_version">
 									<Name>Tariffa $fare.fare_id</Name>
 									<Description>Tariffa $fare.fare_id</Description>
 									<Amount>$fare.price</Amount>
 									<Currency>$fare.currency_type</Currency>
-									<FareStructureElementRef ref="$countryCode:$localCode:FareStructureElement:$feed_id:$fare.fare_id" version="$fare_structure_element_version"/>
+									<FareStructureElementRef ref="$locationCode:FareStructureElement:$feed_id:$fare.fare_id" version="$fare_structure_element_version"/>
 								</FareStructureElementPrice>
 							</prices>
 						</FareTable>
@@ -1646,7 +1647,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
 					#foreach($agency in $agencies)
 						#if($agency.agency_fare_url)
                         #set($agencyTechnicalIdentifier = $agency.technical_identifier)
-						<DistributionChannel id="$countryCode:$localCode:DistributionChannel:$feed_id:$agencyTechnicalIdentifier" version="$distribution_channel_version">
+						<DistributionChannel id="$locationCode:DistributionChannel:$feed_id:$agencyTechnicalIdentifier" version="$distribution_channel_version">
 							<Name>Vendita biglietti online $agencyTechnicalIdentifier - #if($agency.agency_name)$agency.agency_name#end</Name>
                             <Description>Vendita biglietti online tramite il sito $agency.agency_fare_url.</Description>
 							<DistributionChannelType>online</DistributionChannelType>
@@ -1654,7 +1655,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                             <ContactDetails>
                                 <Url>$agency.agency_fare_url</Url>
                             </ContactDetails>
-							<OperatorRef ref="$countryCode:$localCode:Operator:$feed_id:$agencyTechnicalIdentifier" version="$operator_version"/>				
+							<OperatorRef ref="$locationCode:Operator:$feed_id:$agencyTechnicalIdentifier" version="$operator_version"/>				
 						</DistributionChannel>
 						#end
 						#end

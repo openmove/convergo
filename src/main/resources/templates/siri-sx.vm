@@ -72,13 +72,14 @@ SIRI-SX maps to the GTFS-RT Alert message
 ## SIRI METADATA ##
 ####################
 #set ($countryCode = "IT" )
-#if ($map.country_code) 
+#if ($map.country_code)
     #set ($countryCode = $map.country_code )
 #end
 #if($map.local_code)
     #set ($localCode = $functions.getRegionCode($map.local_code))
+    #set ($locationCode = $countryCode + ":" + $localCode)
 #else
-    ERROR: "Provide [local_code] in the configuration map."
+    #set ($locationCode = $countryCode)
 #end
 
 #if ($map.feed_id)
@@ -228,7 +229,7 @@ SIRI-SX maps to the GTFS-RT Alert message
 									#set($agencyTechnicalIdentifier = $agency_id)
 								#end
 								<AffectedOperator>
-									<OperatorRef>$countryCode:$localCode:Operator:$feed_id:$agencyTechnicalIdentifier</OperatorRef>
+									<OperatorRef>$locationCode:Operator:$feed_id:$agencyTechnicalIdentifier</OperatorRef>
 								</AffectedOperator>
 							#end
 						</Operators>
@@ -246,7 +247,7 @@ SIRI-SX maps to the GTFS-RT Alert message
 							#if($ie.routeId)
 							<AffectedNetwork>
 								<AffectedLine>
-									<LineRef>$countryCode:$localCode:Line:$feed_id:$ie.routeId</LineRef>
+									<LineRef>$locationCode:Line:$feed_id:$ie.routeId</LineRef>
 								</AffectedLine>
 							</AffectedNetwork>
 							#end
@@ -265,7 +266,7 @@ SIRI-SX maps to the GTFS-RT Alert message
 							#foreach($ie in $informedEntities)
 							#if($ie.stopId)
 							<AffectedStopPoint>
-								<StopPointRef>$countryCode:$localCode:ScheduledStopPoint:$feed_id:$ie.stopId</StopPointRef>
+								<StopPointRef>$locationCode:ScheduledStopPoint:$feed_id:$ie.stopId</StopPointRef>
 								#set($stop = $mStopById.get($ie.stopId))
 								#if($stop)
 								#if($stop.stop_name)
@@ -299,7 +300,7 @@ SIRI-SX maps to the GTFS-RT Alert message
 								#if($ie.tripStartDate)
 									<DataFrameRef>$functions.unixDateToISO($ie.tripStartDate)</DataFrameRef>
 								#end
-									<DatedVehicleJourneyRef>$countryCode:$localCode:ServiceJourney:$feed_id:$ie.tripId</DatedVehicleJourneyRef>
+									<DatedVehicleJourneyRef>$locationCode:ServiceJourney:$feed_id:$ie.tripId</DatedVehicleJourneyRef>
 								</FramedVehicleJourneyRef>
 							</AffectedVehicleJourney>
 							#end

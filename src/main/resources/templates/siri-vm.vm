@@ -71,13 +71,14 @@ SIRI-VM maps to the VehiclePosition message of GTFS-RT.
 ## SIRI METADATA ##
 ####################
 #set ($countryCode = "IT" )
-#if ($map.country_code) 
+#if ($map.country_code)
     #set ($countryCode = $map.country_code )
 #end
 #if($map.local_code)
     #set ($localCode = $functions.getRegionCode($map.local_code))
+    #set ($locationCode = $countryCode + ":" + $localCode)
 #else
-    ERROR: "Provide [local_code] in the configuration map."
+    #set ($locationCode = $countryCode)
 #end
 
 #if ($map.feed_id)
@@ -166,7 +167,7 @@ SIRI-VM maps to the VehiclePosition message of GTFS-RT.
 				<MonitoredVehicleJourney>
 					#set($agency_id = $feed_id)
 					#if($v.routeId)
-					<LineRef>$countryCode:$localCode:Line:$feed_id:$v.routeId</LineRef>
+					<LineRef>$locationCode:Line:$feed_id:$v.routeId</LineRef>
 					#set($route = $mRoutesById.get($v.routeId))
 					#if($route && $route.agency_id)
 						#set($agency_id = $route.agency_id)
@@ -178,7 +179,7 @@ SIRI-VM maps to the VehiclePosition message of GTFS-RT.
 					#else
 						#set($agencyTechnicalIdentifier = $agency_id)
 					#end
-					<OperatorRef>$countryCode:$localCode:Operator:$feed_id:$agencyTechnicalIdentifier</OperatorRef>
+					<OperatorRef>$locationCode:Operator:$feed_id:$agencyTechnicalIdentifier</OperatorRef>
 					#if($v.directionId)
 					<DirectionRef>$functions.getDirection($v.directionId)</DirectionRef>
 					#end
@@ -187,11 +188,11 @@ SIRI-VM maps to the VehiclePosition message of GTFS-RT.
 						<DataFrameRef>$functions.getFormattedDateWithTimeZone($v.tripStartDate,false)</DataFrameRef>
 						#end
 						#if($v.tripId)
-						<DatedVehicleJourneyRef>$countryCode:$localCode:ServiceJourney:$feed_id:$v.tripId</DatedVehicleJourneyRef>
+						<DatedVehicleJourneyRef>$locationCode:ServiceJourney:$feed_id:$v.tripId</DatedVehicleJourneyRef>
 						#end
 					</FramedVehicleJourneyRef>
 					#if($v.tripId)
-					<JourneyPatternRef>$countryCode:$localCode:ServiceJourneyPattern:$feed_id:$v.tripId</JourneyPatternRef>
+					<JourneyPatternRef>$locationCode:ServiceJourneyPattern:$feed_id:$v.tripId</JourneyPatternRef>
 					#end
 					#if($v.lat && $v.long)
 					<VehicleLocation>
@@ -209,9 +210,9 @@ SIRI-VM maps to the VehiclePosition message of GTFS-RT.
 					<Delay>$v.tripDelay</Delay>
 					#end
 					#if($v.vehicleId)
-					<VehicleRef>$countryCode:$localCode:Vehicle:$v.vehicleId</VehicleRef>
+					<VehicleRef>$locationCode:Vehicle:$v.vehicleId</VehicleRef>
 					#elseif($v.licensePlate)
-					<VehicleRef>$countryCode:$localCode:Vehicle:$v.licensePlate</VehicleRef>
+					<VehicleRef>$locationCode:Vehicle:$v.licensePlate</VehicleRef>
 					#end
 					#set($route = "")
 					#set($trip = "")
@@ -236,7 +237,7 @@ SIRI-VM maps to the VehiclePosition message of GTFS-RT.
 					#set($stop_aimed_arrival_time = "")
 					#set($stop_aimed_departure_time = "")
 					#if($v.stopId && $mStopById.containsKey($v.stopId))
-						<StopPointRef>$countryCode:$localCode:ScheduledStopPoint:$feed_id:$v.stopId</StopPointRef>
+						<StopPointRef>$locationCode:ScheduledStopPoint:$feed_id:$v.stopId</StopPointRef>
 						#set($stop = $mStopById.get($v.stopId))
 						#if($stop.stop_name)
 						<StopPointName>$stop.stop_name</StopPointName>

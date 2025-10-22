@@ -47,14 +47,15 @@ SIRI-ET maps to the TripUpdate message of GTFS-RT
 ####################
 ## SIRI METADATA ##
 ####################
-#set ($countryCode = "IT")
-#if ($map.country_code) 
-    #set ($countryCode = $map.country_code)
+#set ($countryCode = "IT" )
+#if ($map.country_code)
+    #set ($countryCode = $map.country_code )
 #end
 #if($map.local_code)
     #set ($localCode = $functions.getRegionCode($map.local_code))
+    #set ($locationCode = $countryCode + ":" + $localCode)
 #else
-    ERROR: "Provide [local_code] in the configuration map."
+    #set ($locationCode = $countryCode)
 #end
 
 #if ($map.feed_id)
@@ -120,7 +121,7 @@ SIRI-ET maps to the TripUpdate message of GTFS-RT
 	#set($stop_aimed_arrival_time = "")
 	#set($stop_aimed_departure_time = "")
   #if($stu.stopId && $mStopById.containsKey($stu.stopId))
-		<StopPointRef>$countryCode:$localCode:ScheduledStopPoint:$feed_id:$stu.stopId</StopPointRef>
+		<StopPointRef>$locationCode:ScheduledStopPoint:$feed_id:$stu.stopId</StopPointRef>
 		#set($stop = $mStopById.get($stu.stopId))
 		#if($stop.stop_name)
 		<StopPointName>$stop.stop_name</StopPointName>
@@ -185,7 +186,7 @@ SIRI-ET maps to the TripUpdate message of GTFS-RT
 				<EstimatedVehicleJourney>
 				  	#set($agency_id = $feed_id)
 					#if($tu.routeId)
-					<LineRef>$countryCode:$localCode:Line:$feed_id:$tu.routeId</LineRef>
+					<LineRef>$locationCode:Line:$feed_id:$tu.routeId</LineRef>
 					#set($route = $mRoutesById.get($tu.routeId))
 					#if($route && $route.agency_id)
 						#set($agency_id = $route.agency_id)
@@ -205,11 +206,11 @@ SIRI-ET maps to the TripUpdate message of GTFS-RT
 						<DataFrameRef>$functions.getFormattedDateWithTimeZone($tu.tripStartDate,false)</DataFrameRef>
 						#end
 						#if($tu.tripId)
-						<DatedVehicleJourneyRef>$countryCode:$localCode:ServiceJourney:$feed_id:$tu.tripId</DatedVehicleJourneyRef>
+						<DatedVehicleJourneyRef>$locationCode:ServiceJourney:$feed_id:$tu.tripId</DatedVehicleJourneyRef>
 						#end
 					</FramedVehicleJourneyRef>
 					#if($tu.tripId)
-					<JourneyPatternRef>$countryCode:$localCode:ServiceJourneyPattern:$feed_id:$tu.tripId</JourneyPatternRef>
+					<JourneyPatternRef>$locationCode:ServiceJourneyPattern:$feed_id:$tu.tripId</JourneyPatternRef>
 					#end
 					#set($route = "")
 					#set($trip = "")
@@ -229,11 +230,11 @@ SIRI-ET maps to the TripUpdate message of GTFS-RT
 					#end
 					#end
 					#* If no route_id or agency_id is provided, use the feed_id as operator reference *#
-					<OperatorRef>$countryCode:$localCode:Operator:$feed_id:$agencyTechnicalIdentifier</OperatorRef>
+					<OperatorRef>$locationCode:Operator:$feed_id:$agencyTechnicalIdentifier</OperatorRef>
 					#if($tu.vehicleId)
-					<VehicleRef>$countryCode:$localCode:Vehicle:$tu.vehicleId</VehicleRef>
+					<VehicleRef>$locationCode:Vehicle:$tu.vehicleId</VehicleRef>
 					#elseif($tu.licensePlate)
-					<VehicleRef>$countryCode:$localCode:Vehicle:$tu.licensePlate</VehicleRef>
+					<VehicleRef>$locationCode:Vehicle:$tu.licensePlate</VehicleRef>
 					#end
 					#set($stopTimeUpdatesReader = $functions.getJSONReaderFromString($tu.stopTimeUpdate))
 					#set($stopTimeUpdates = $stopTimeUpdatesReader.getDataframe('{  

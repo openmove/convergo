@@ -26,7 +26,7 @@ public class Utils {
 		
 	//Folder paths
 	private static final String TEMPLATE_FOLDER_PATH = "templates/";	
-	public static final String EXTERNAL_MAPS_FOLDER_PATH = "./operator_maps/";
+	public static final String EXTERNAL_MAPS_FOLDER_PATH = "./config/";
 		
 	//Rest API 
 	public static final String REST_SERVER_HOST_NAME ="0.0.0.0";
@@ -108,10 +108,6 @@ public class Utils {
 	public static final String GTFS_ROUTES_FILE = "routes.txt";
 	public static final String SIRI_ENRICH_WITH_GTFS_VARIABLE = "enrich_with_gtfs";
 
-
-
-
-
 	public static void loadChimeraBeans(CamelContext context) {
 		String appTemplateFolder = context.resolvePropertyPlaceholders("{{app.template.folder}}");
 		
@@ -129,7 +125,6 @@ public class Utils {
 			log.error("Failed loading chimera beans", e);
 		}
 	}
-	
 	
 	/**
 	 * Initialize the global variable to store netex conversion status

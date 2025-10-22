@@ -165,6 +165,7 @@ public class ConvergoFunctions extends TemplateFunctions {
         try {
             File f = new File(filePath);
             Reader reader = new CSVReader(f);
+            reader.setOutputFormat("xml");
             System.out.println("[Info] CSV file read: " + filePath);
             //reader.setOnlyDistinct(true);  Removed to preserve order of the rows
             return reader.getDataframe();
