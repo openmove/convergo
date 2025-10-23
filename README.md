@@ -84,7 +84,7 @@ The current version of the converter considers and processes the following GTFS 
 - pathways.txt 
 - fare_attributes.txt (Fares L1)
 - fare_rules.txt (Fares L1)
-- 
+
 The information is mapped considering the levels 1, 2, 3 and 5 of the NeTEx Italian profile. For specific concepts (e.g., for the pathways.txt file), additional entities from NeTEx are used even if not specified in the NeTEx italian profile.
 
 The current GTFS-RT messages are supported:
