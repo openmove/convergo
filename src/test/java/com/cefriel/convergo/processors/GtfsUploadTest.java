@@ -38,6 +38,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.w3c.dom.Document;
 import org.xml.sax.InputSource;
 
 import com.cefriel.convergo.Utils;
@@ -139,8 +140,12 @@ class GtfsUploadTest {
         assertClean();
     }
 
-    @Test
-    void simultaneousUploadsOfTheSameFeedReturnSeparateArchives() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void simultaneousUploadsOfTheSameFeedReturnSeparateArchives(boolean configured) throws Exception {
+        if (!configured) {
+            Files.delete(config);
+        }
         var pool = Executors.newFixedThreadPool(2);
         var ready = new CyclicBarrier(2);
         try {
@@ -163,6 +168,142 @@ class GtfsUploadTest {
         } finally {
             pool.shutdownNow();
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "frames", "lines"})
+    void unconfiguredFeedResolvesOperatorsForLinesAndJourneys(String split) throws Exception {
+        Files.delete(config);
+        var files = feed("North");
+        files.put("agency.txt", """
+                agency_id,agency_name,agency_url,agency_timezone
+                city_B-01,South,https://example.org/b,Asia/Tokyo
+                A,North,https://example.org/a,Asia/Tokyo
+                """);
+        files.merge("routes.txt", "BUS,city_B-01,South,Trip South,3\n", String::concat);
+        files.merge("trips.txt", "BUS,D,T2,Start,1\n", String::concat);
+        files.merge("stop_times.txt", "T2,09:00:00,09:00:00,S2,1\nT2,09:10:00,09:10:00,S1,2\n", String::concat);
+
+        String id = upload(files, split);
+        var xml = combine(result(id));
+        var xpath = XPathFactory.newInstance().newXPath();
+        assertEquals(2, xml.getElementsByTagName("Operator").getLength());
+        String a = "IT:Operator:" + operator + ":A";
+        String b = "IT:Operator:" + operator + ":city_B-01";
+        assertEquals("North", xpath.evaluate("//Operator[@id='" + a + "']/Name", xml));
+        assertEquals("South", xpath.evaluate("//Operator[@id='" + b + "']/Name", xml));
+        assertEquals(a, xpath.evaluate("//Line[PrivateCode='METROU']/OperatorRef/@ref", xml));
+        assertEquals(b, xpath.evaluate("//Line[PrivateCode='BUS']/OperatorRef/@ref", xml));
+        assertEquals(a, xpath.evaluate("//ServiceJourney[PrivateCode='T1']/OperatorRef/@ref", xml));
+        assertEquals(b, xpath.evaluate("//ServiceJourney[PrivateCode='T2']/OperatorRef/@ref", xml));
+        assertEquals("Asia/Tokyo", xpath.evaluate("//DefaultLocale/TimeZone", xml));
+        assertTrue(xpath.evaluate("//ValidBetween/FromDate", xml).endsWith("+09:00"));
+        assertEquals("1111111", xpath.evaluate("//ValidDayBits", xml));
+        assertArrayEquals(Files.readAllBytes(archive(id)), producer.requestBodyAndHeader(
+                "direct:retrieveNetexConverted", null, Utils.REST_NETEX_CONVERSION_ID_PARAM, id, byte[].class));
+        assertFalse(Files.exists(config));
+        assertFalse(Files.exists(root.resolve("feeds")));
+        assertClean();
+    }
+
+    @Test
+    void singleAgencyWithoutIdsUsesFeedAndDoesNotEnableSiri() throws Exception {
+        Files.delete(config);
+        var files = feed("Single");
+        files.put("agency.txt", "agency_name,agency_url,agency_timezone\nSolo,https://example.org,Europe/Rome\n");
+        files.put("routes.txt", "route_id,route_short_name,route_type\nMETROU,M,3\n");
+        var xml = combine(result(upload(files, "")));
+        var xpath = XPathFactory.newInstance().newXPath();
+        String expected = "IT:Operator:" + operator + ":" + operator;
+        assertEquals(expected, xpath.evaluate("//Operator/@id", xml));
+        assertEquals("M", xpath.evaluate("//Line/Name", xml));
+        assertEquals(expected, xpath.evaluate("//Line/OperatorRef/@ref", xml));
+        assertEquals(expected, xpath.evaluate("//ServiceJourney/OperatorRef/@ref", xml));
+        assertEquals(404, requestSiri().getMessage().getHeader(Exchange.HTTP_RESPONSE_CODE, Integer.class));
+        assertFalse(Files.exists(root.resolve("feeds")));
+    }
+
+    @Test
+    void configuredFeedAndAgencyOverridesTakePrecedence() throws Exception {
+        Files.writeString(config, """
+                feed_id:tu
+                country_code:IT
+                local_code:trentino
+                timezone:Europe/Rome
+                A_vat:00123
+                A_organisation_type:authority
+                participant_ref:IT:MY-RAP
+                """);
+        var files = feed("Configured");
+        files.put("agency.txt", files.get("agency.txt").replace("Europe/Rome", "Asia/Tokyo"));
+        var xml = combine(result(upload(files, "")));
+        var xpath = XPathFactory.newInstance().newXPath();
+        String expected = "IT:ITH10:Operator:tu:00123";
+        assertEquals(expected, xpath.evaluate("//Operator/@id", xml));
+        assertEquals(expected, xpath.evaluate("//Line/OperatorRef/@ref", xml));
+        assertEquals(expected, xpath.evaluate("//ServiceJourney/OperatorRef/@ref", xml));
+        assertEquals("A", xpath.evaluate("//Operator/ShortName", xml));
+        assertEquals("authority", xpath.evaluate("//Operator/OrganisationType", xml));
+        assertEquals("IT:MY-RAP", xpath.evaluate("//ParticipantRef", xml));
+        assertEquals("Europe/Rome", xpath.evaluate("//DefaultLocale/TimeZone", xml));
+        assertTrue(xpath.evaluate("//ValidBetween/FromDate", xml).endsWith("+01:00"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"missing agency", "duplicate ID", "missing ID", "missing reference", "unknown reference", "mixed zones"})
+    void invalidAgencyDataFailsWithoutPublishingAnArchive(String problem) throws Exception {
+        Files.delete(config);
+        var files = feed("Invalid");
+        files.merge("agency.txt", "B,Other,https://example.org,Europe/Rome,it\n", String::concat);
+        switch (problem) {
+            case "missing agency" -> files.remove("agency.txt");
+            case "duplicate ID" -> files.put("agency.txt", files.get("agency.txt").replace("B,Other", "A,Other"));
+            case "missing ID" -> files.put("agency.txt", files.get("agency.txt").replace("B,Other", ",Other"));
+            case "missing reference" -> files.put("routes.txt", files.get("routes.txt").replace(",A,", ",,"));
+            case "unknown reference" -> files.put("routes.txt", files.get("routes.txt").replace("METROU,A,", "R\\9,X,"));
+            case "mixed zones" -> files.put("agency.txt", files.get("agency.txt").replaceFirst("Europe/Rome", "Asia/Tokyo"));
+        }
+        String id = upload(files, "");
+        var status = awaitCompletion(id);
+        assertEquals(Utils.NETEX_CONVERTED_STATUS_ERROR, status.status());
+        var response = producer.request("direct:retrieveNetexConverted", exchange ->
+                exchange.getMessage().setHeader(Utils.REST_NETEX_CONVERSION_ID_PARAM, id));
+        assertEquals(500, response.getMessage().getHeader(Exchange.HTTP_RESPONSE_CODE, Integer.class));
+        var json = JsonParser.parseString(response.getMessage().getBody(String.class)).getAsJsonObject();
+        assertTrue(json.get("details").getAsString().contains(status.conversionInfo()));
+        assertFalse(Files.exists(archive(id)));
+        assertClean();
+    }
+
+    @Test
+    void badConfigurationNeverFallsBackToAnUnconfiguredUpload() throws Exception {
+        for (String invalid : new String[] {"", "country_code:IT\n", "feed_id:tu\nmalformed\n", "feed_id:tu\nfeed_id:tt\n"}) {
+            Files.writeString(config, invalid);
+            assertEquals(500, request(feed("Invalid"), "").getMessage().getHeader(Exchange.HTTP_RESPONSE_CODE, Integer.class));
+        }
+        Files.delete(config);
+        Files.createDirectory(config);
+        assertEquals(500, request(feed("Directory"), "").getMessage().getHeader(Exchange.HTTP_RESPONSE_CODE, Integer.class));
+        assertTrue(statuses.isEmpty());
+        assertFalse(Files.exists(root.resolve("netex")));
+    }
+
+    @Test
+    void invalidFeedNamesAreRejectedBeforeAllocatingAWorkspace() throws Exception {
+        Files.delete(config);
+        Exchange withParameter = producer.request("direct:processGtfsFeeds", exchange -> {
+            exchange.getMessage().setHeader(Exchange.HTTP_URI, "/api/v1/convergo/gtfs/feed/upload/a;b");
+            exchange.getMessage().setHeader("feed", "a");
+            exchange.getMessage().setBody(zip(feed("Invalid")));
+        });
+        assertEquals(400, withParameter.getMessage().getHeader(Exchange.HTTP_RESPONSE_CODE, Integer.class));
+        for (String invalid : new String[] {"", ".", "..", ".hidden", "../foo", "a/b", "a\\b", "a?b",
+                "a&b", "${date:now}", "a".repeat(201)}) {
+            operator = invalid;
+            assertEquals(400, request(feed("Invalid"), "").getMessage().getHeader(Exchange.HTTP_RESPONSE_CODE, Integer.class), invalid);
+        }
+        assertTrue(statuses.isEmpty());
+        assertFalse(Files.exists(root.resolve("netex")));
     }
 
     @ParameterizedTest
@@ -219,18 +360,27 @@ class GtfsUploadTest {
 
     private record Period(String service, String start, String end, String bits) {}
 
-    private void assertCalendar(Map<String, String> archive, String start, String end, Period... periods)
-            throws Exception {
+    private static Document combine(Map<String, String> archive) throws Exception {
         var parser = DocumentBuilderFactory.newInstance().newDocumentBuilder();
-        var xpath = XPathFactory.newInstance().newXPath();
         // Split archives place journeys and their referenced day types in different documents.
         var combined = parser.newDocument();
         var root = combined.appendChild(combined.createElement("archive"));
         for (String xml : archive.values()) {
             var doc = parser.parse(new InputSource(new StringReader(xml)));
-            assertTrue(xpath.evaluate("//ValidBetween/FromDate", doc).startsWith(start + "T00:00:00"));
-            assertTrue(xpath.evaluate("//ValidBetween/ToDate", doc).startsWith(end + "T23:59:59"));
             root.appendChild(combined.importNode(doc.getDocumentElement(), true));
+        }
+        return combined;
+    }
+
+    private void assertCalendar(Map<String, String> archive, String start, String end, Period... periods)
+            throws Exception {
+        var combined = combine(archive);
+        var xpath = XPathFactory.newInstance().newXPath();
+        var documents = combined.getElementsByTagName("PublicationDelivery");
+        assertEquals(archive.size(), documents.getLength());
+        for (int i = 0; i < documents.getLength(); i++) {
+            assertTrue(xpath.evaluate(".//ValidBetween/FromDate", documents.item(i)).startsWith(start + "T00:00:00"));
+            assertTrue(xpath.evaluate(".//ValidBetween/ToDate", documents.item(i)).startsWith(end + "T23:59:59"));
         }
         assertEquals(1, combined.getElementsByTagName("ServiceCalendar").getLength());
         assertEquals(start, xpath.evaluate("//ServiceCalendar/FromDate", combined));
@@ -368,12 +518,16 @@ class GtfsUploadTest {
         assertClean();
     }
 
-    private String siri() {
-        Exchange exchange = producer.request("direct:processGtfs", request -> {
+    private Exchange requestSiri() {
+        return producer.request("direct:processGtfs", request -> {
             request.getMessage().setHeader("CamelHttpUri", "/convergo/siri-vm/" + operator);
             request.getMessage().setHeader("feed", operator);
             request.getMessage().setHeader("gtfs", "true");
         });
+    }
+
+    private String siri() {
+        Exchange exchange = requestSiri();
         String body = exchange.getMessage().getBody(String.class);
         assertNull(exchange.getProperty(Exchange.EXCEPTION_CAUGHT), body);
         return body;

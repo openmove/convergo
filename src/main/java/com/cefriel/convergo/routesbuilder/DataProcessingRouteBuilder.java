@@ -2,6 +2,7 @@ package com.cefriel.convergo.routesbuilder;
 
 import java.io.EOFException;
 import java.io.File;
+import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Path;
@@ -85,12 +86,20 @@ public class DataProcessingRouteBuilder extends RouteBuilder{
 			.id("netexGtfsFeedProcessing")
 			.process(exchange -> {
 				String operatorId = exchange.getIn().getHeader(Utils.REST_GTFS_OPERATOR_PARAM, String.class);
-				TemplateMap map = Utils.getConfigFromMap(operatorId, Utils.MAP_COMMON_FILE_PATH);
-				if (map == null) {
-					throw new HttpOperationFailedException(exchange.getIn().getHeader("CamelHttpUri", String.class),
-							Utils.HTTP_STATUS_CODE_NOT_FOUND, null, null, null,
-							new Gson().toJson(new RestResponse(Utils.HTTP_STATUS_CODE_NOT_FOUND,
-									"No map found for the specified feed!", "Specified feed [" + operatorId + "]")));
+				TemplateMap map;
+				try {
+					// Jetty strips path parameters from {feed}, so "a;b" would silently select feed "a".
+					String uri = exchange.getIn().getHeader(Exchange.HTTP_URI, String.class);
+					if (uri != null && uri.contains(";")) {
+						throw new IllegalArgumentException("Unexpected path parameter");
+					}
+					map = Utils.getNetexConfig(operatorId);
+				} catch (IllegalArgumentException e) {
+					throw uploadError(exchange, Utils.HTTP_STATUS_CODE_BAD_REQUEST, "Invalid feed identifier!",
+							"Use 1-200 ASCII letters, digits, underscores, periods or hyphens. The first character cannot be a period.");
+				} catch (IOException | SecurityException e) {
+					throw uploadError(exchange, Utils.HTTP_STATUS_CODE_INTERNAL_SERVER_ERROR, "Invalid feed configuration!",
+							"Check the feed map format, feed_id and read permissions.");
 				}
 
 				InputStream body = exchange.getMessage().getBody(InputStream.class);
@@ -151,7 +160,13 @@ public class DataProcessingRouteBuilder extends RouteBuilder{
 				 	.setHeader(Exchange.CONTENT_TYPE, constant("application/json"))
 				//Conversion error
 			 	.when(simple("${exchange.getProperty('status')} == '"+Utils.NETEX_CONVERTED_STATUS_ERROR+"'"))
-				 	.setBody(simple(new Gson().toJson(new RestResponse(Utils.HTTP_STATUS_CODE_INTERNAL_SERVER_ERROR, "The NeTEx conversion with conversion ID: [${header." + Utils.REST_NETEX_CONVERSION_ID_PARAM + "}] has failed", "Error: [${exchangeProperty.conversionError}]"))))
+					.process(exchange -> {
+						String id = exchange.getIn().getHeader(Utils.REST_NETEX_CONVERSION_ID_PARAM, String.class);
+						exchange.getMessage().setBody(new Gson().toJson(new RestResponse(
+								Utils.HTTP_STATUS_CODE_INTERNAL_SERVER_ERROR,
+								"The NeTEx conversion with conversion ID: [" + id + "] has failed",
+								"Error: [" + exchange.getProperty("conversionError") + "]")));
+					})
 				 	.removeHeaders("*")
 				 	.setHeader(Exchange.HTTP_RESPONSE_CODE, constant(Utils.HTTP_STATUS_CODE_INTERNAL_SERVER_ERROR))
 				 	.setHeader(Exchange.CONTENT_TYPE, constant("application/json"))
@@ -181,9 +196,12 @@ public class DataProcessingRouteBuilder extends RouteBuilder{
 	}
 
 	private static HttpOperationFailedException invalidArchive(Exchange exchange) {
+		return uploadError(exchange, Utils.HTTP_STATUS_CODE_BAD_REQUEST, "No GTFS feeds received!",
+				"Check that you have sent a valid zip file with GTFS feeds!");
+	}
+
+	private static HttpOperationFailedException uploadError(Exchange exchange, int status, String message, String details) {
 		return new HttpOperationFailedException(exchange.getIn().getHeader("CamelHttpUri", String.class),
-				Utils.HTTP_STATUS_CODE_BAD_REQUEST, null, null, null,
-				new Gson().toJson(new RestResponse(Utils.HTTP_STATUS_CODE_BAD_REQUEST, "No GTFS feeds received!",
-						"Check that you have sent a valid zip file with GTFS feeds!")));
+				status, null, null, null, new Gson().toJson(new RestResponse(status, message, details)));
 	}
 }

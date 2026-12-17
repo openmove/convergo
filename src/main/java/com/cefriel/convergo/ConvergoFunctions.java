@@ -35,14 +35,26 @@ public class ConvergoFunctions extends TemplateFunctions {
     private static final DateTimeFormatter formatterOutputTimeZone = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSXXX");
 
     private final GtfsCalendar calendar;
+    private final GtfsOperators operators;
 
     public ConvergoFunctions() {
+        this.operators = null;
         this.calendar = new GtfsCalendar("", "", List.of());
     }
 
-    /** Load the service calendar once for all templates in this NeTEx conversion. */
     public ConvergoFunctions(Path gtfsDirectory) {
+        this.operators = null;
         this.calendar = GtfsCalendar.read(gtfsDirectory);
+    }
+
+    /** Load the operators and service calendar once for all templates in this NeTEx conversion. */
+    public ConvergoFunctions(Path gtfsDirectory, Map<String, String> config) {
+        this.operators = GtfsOperators.read(gtfsDirectory, config);
+        this.calendar = GtfsCalendar.read(gtfsDirectory);
+    }
+
+    public GtfsOperators getOperators() {
+        return operators;
     }
 
     public GtfsCalendar getCalendar() {
@@ -318,20 +330,24 @@ public class ConvergoFunctions extends TemplateFunctions {
      * @return String date converted
      */
     public static String getFormattedDateWithTimeZone(String dateString, boolean isTimeEndDay) {
+        return getFormattedDateWithTimeZone(dateString, isTimeEndDay, ZoneId.systemDefault());
+    }
+
+    public static String getFormattedDateWithTimeZone(String dateString, boolean isTimeEndDay, ZoneId zone) {
         ZonedDateTime zonedDateTime;
         if (dateString != null && !dateString.isEmpty()) {
             DateTimeFormatter inputFormatter = DateTimeFormatter.ofPattern("yyyyMMdd");
             LocalDate localDate = LocalDate.parse(dateString, inputFormatter);
             if(isTimeEndDay) {
                 LocalDateTime localDateTime = localDate.atTime(23, 59, 59, 999_000_000);
-                zonedDateTime = localDateTime.atZone(ZoneId.systemDefault());
+                zonedDateTime = localDateTime.atZone(zone);
             }
             else {
-                zonedDateTime = localDate.atStartOfDay(ZoneId.systemDefault()); 
+                zonedDateTime = localDate.atStartOfDay(zone);
             }
             
         } else {
-            zonedDateTime = ZonedDateTime.now();
+            zonedDateTime = ZonedDateTime.now(zone);
         }
         return zonedDateTime.format(formatterOutputTimeZone);
     }
