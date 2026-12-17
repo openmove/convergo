@@ -197,7 +197,7 @@ public class ConvergoFunctions extends TemplateFunctions {
     }
 
     /**
-     * Calculates the validity bit sequence for a service over a date interval, considering exceptions.
+     * Calculates one validity bit per day from startDate through endDate, including both dates.
      * @param serviceId Service identifier
      * @param weekdaysBitList List of binary values for weekdays [monday=0, ..., sunday=6]
      * @param startDate Start date in yyyyMMdd format
@@ -206,42 +206,28 @@ public class ConvergoFunctions extends TemplateFunctions {
      * @return String containing the validity bit sequence for the interval
      */
     public String getValidityBitSequence(String serviceId, List<String> weekdaysBitList, String startDate, String endDate, List<Map<String, String>> exceptionDays){
-        String validityBitSequence = "";
-        LocalDate sartDateParsed = LocalDate.parse(startDate, compactDateFormatter);
-        LocalDate endDateParsed = LocalDate.parse(endDate, compactDateFormatter);
-        int dayOfWeekNumber;
-        long diffInDays = ChronoUnit.DAYS.between(sartDateParsed, endDateParsed);
-        //Added this code to handle cases where sartDateParsed = endDateParsed, which is evaluated as diff days = 0 with the result that validityBitSequence is not calculated
-        diffInDays = (diffInDays != 0) ? diffInDays : 1;
+        LocalDate start = LocalDate.parse(startDate, compactDateFormatter);
+        LocalDate end = LocalDate.parse(endDate, compactDateFormatter);
+        StringBuilder validityBitSequence = new StringBuilder();
 
-        LocalDate day = sartDateParsed; 
-        String exceptionType = null;
-        for(int i=0; i<diffInDays; i++) {  
-            //getDayOfWeek retuns values from 1 to 7 corresponding to the days from monday to sunday
-            //the -1 is added to match the weekdaysBitList list size wich contains the validty for the weekdays starting from the index 0 = mondday; index 1 = tuesday and so on
-            dayOfWeekNumber = day.getDayOfWeek().getValue() - 1;      
-        
-            if(exceptionDays != null) {
-                for(Map<String, String> ex : exceptionDays) {
-                    if(LocalDate.parse(ex.get("date"), compactDateFormatter).equals(day)){
-                        exceptionType = ex.get("exception_type");                        
+        for (LocalDate day = start; !day.isAfter(end); day = day.plusDays(1)) {
+            String exceptionType = null;
+            if (exceptionDays != null) {
+                for (Map<String, String> ex : exceptionDays) {
+                    if (LocalDate.parse(ex.get("date"), compactDateFormatter).equals(day)) {
+                        exceptionType = ex.get("exception_type");
                         break;
                     }
-                    else
-                        exceptionType = null;
-                }    
-                if(exceptionType == null)
-                    validityBitSequence += weekdaysBitList.get(dayOfWeekNumber);  
-                else
-                    validityBitSequence += (exceptionType.equals("2")) ? "0" : "1";
+                }
             }
-            else
-                validityBitSequence += weekdaysBitList.get(dayOfWeekNumber);
-              
-            day = day.plusDays(1);
+            if (exceptionType == null) {
+                validityBitSequence.append(weekdaysBitList.get(day.getDayOfWeek().getValue() - 1));
+            } else {
+                validityBitSequence.append(exceptionType.equals("2") ? '0' : '1');
+            }
         }
 
-        return validityBitSequence;
+        return validityBitSequence.toString();
     }
 
     /**
