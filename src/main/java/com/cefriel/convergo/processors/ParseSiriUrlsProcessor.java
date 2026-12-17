@@ -1,7 +1,5 @@
 package com.cefriel.convergo.processors;
 
-import java.io.File;
-
 import org.apache.camel.Exchange;
 import org.apache.camel.Processor;
 import org.apache.camel.http.base.HttpOperationFailedException;
@@ -9,7 +7,6 @@ import org.apache.camel.http.base.HttpOperationFailedException;
 import com.cefriel.convergo.Utils;
 import com.cefriel.convergo.Utils.RestResponse;
 import com.cefriel.template.TemplateMap;
-import com.cefriel.util.ChimeraResourceBean;
 import com.google.gson.Gson;
 
 public class ParseSiriUrlsProcessor implements Processor {
@@ -85,22 +82,10 @@ public class ParseSiriUrlsProcessor implements Processor {
 		}
 			    		
 		
-		//Retrieve the map file and create chimera bean for it
-		String mapFile = Utils.EXTERNAL_MAPS_FOLDER_PATH + Utils.MAP_COMMON_FILE_PATH + operatorId + Utils.MAP_FILE_EXTENSION;
-		//Check if map file exists otherwise return map operator non available or not found
-		if(!new File(mapFile).exists()) {
-			throw new HttpOperationFailedException(exchange.getIn().getHeader("CamelHttpUri",String.class), 
-					   Utils.HTTP_STATUS_CODE_NOT_FOUND, null, null, null, 
-					   new Gson().toJson(new RestResponse(Utils.HTTP_STATUS_CODE_NOT_FOUND, "No map available for the specified feed!", "Specified feed ["+operatorId+"]")));
+		if ("true".equalsIgnoreCase(exchange.getMessage().getHeader(Utils.REST_SIRI_GTFS_PARAM, String.class))) {
+			map.put(Utils.SIRI_ENRICH_WITH_GTFS_VARIABLE, "true");
 		}
-		String mapBeanName = Utils.MAP_COMMON_FILE_PATH + operatorId;
-		//Create chimera bean for the operator map
-		if(exchange.getContext().getRegistry().lookupByName(mapBeanName) == null) {
-			exchange.getContext().getRegistry().bind(mapBeanName, new ChimeraResourceBean("file://" + mapFile, null));
-		}
-		
-		//Create property operator map bean name
-		exchange.setProperty(Utils.CAMEL_PROPERTY_OPERATOR_MAP_BEAN_NAME, mapBeanName);				
+		exchange.setProperty(Utils.REST_GTFS_OPERATOR_PARAM, operatorId);
+		exchange.setProperty(Utils.CAMEL_PROPERTY_TEMPLATE_MAP_BEAN, map);
 	}
-
 }

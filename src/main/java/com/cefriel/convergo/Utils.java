@@ -3,6 +3,7 @@ package com.cefriel.convergo;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Map;
@@ -184,15 +185,17 @@ public class Utils {
 	 * @return instance of TemplateMap (HashMap<String>,<String>)
 	 */
 	public static TemplateMap getConfigFromMap(String operatorId, String baseMapFileName){
-		TemplateMap configMap = null;
-		try {				
-			Path mapFilePath = Paths.get(EXTERNAL_MAPS_FOLDER_PATH + baseMapFileName + operatorId + MAP_FILE_EXTENSION);
-			configMap = new TemplateMap(mapFilePath, false);			
+		if (operatorId == null || operatorId.isBlank() || operatorId.equals(".") || operatorId.equals("..")
+				|| operatorId.contains("/") || operatorId.contains("\\")) {
+			return null;
 		}
-		catch (Exception e) {
-			log.error("Error: Unable to find map file for the feed "+operatorId,e);
-		}	
-		return configMap;
+		Path mapFilePath = Paths.get(EXTERNAL_MAPS_FOLDER_PATH + baseMapFileName + operatorId + MAP_FILE_EXTENSION);
+		try (InputStream input = Files.newInputStream(mapFilePath)) {
+			return new TemplateMap(input, false);
+		} catch (Exception e) {
+			log.error("Error: Unable to find map file for the feed " + operatorId, e);
+			return null;
+		}
 	}
 	
 	/**
@@ -218,7 +221,8 @@ public class Utils {
 			
 			if(is != null) {
 				templateFile = setTemplateFile(is, runtimeFolder, fileName);
-				context.getRegistry().bind(beanName, new ChimeraResourceBean("file://" + templateFile, null));
+				Path relative = Path.of("").toAbsolutePath().relativize(templateFile.toPath().toAbsolutePath());
+				context.getRegistry().bind(beanName, new ChimeraResourceBean("file://" + relative, null));
 				log.info("Loading bean for " + templatePath + ": SUCCESS!");
 			}
 			else {

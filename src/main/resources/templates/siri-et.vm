@@ -20,7 +20,6 @@ SIRI-ET maps to the TripUpdate message of GTFS-RT
 	- SIRI WheelchairsOnboardCount (number of wheelchair spaces used after departure from the stop)
 	- SIRI TotalNumberOfReservedSeats (number of reserved seats used after departure from the stop)
 *#
-#set($operator_file_ref = $map.feed_id.toLowerCase())
 #set ($header = $reader.getDataframe('{  
     "iterator": "$.header",  
     "paths": {  
@@ -101,10 +100,10 @@ SIRI-ET maps to the TripUpdate message of GTFS-RT
 #set ($trips = [])
 #set ($stopTimes = [])
 #if($map.enrich_with_gtfs)
-	#set ($routes = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/routes.txt"))	
-	#set ($stops = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/stops.txt"))
-	#set ($trips = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/trips.txt"))
-	#set ($stopTimes = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/stop_times.txt"))
+	#set ($routes = $functions.getDataframeFromCSV($map.gtfsDirectory+"/routes.txt"))
+	#set ($stops = $functions.getDataframeFromCSV($map.gtfsDirectory+"/stops.txt"))
+	#set ($trips = $functions.getDataframeFromCSV($map.gtfsDirectory+"/trips.txt"))
+	#set ($stopTimes = $functions.getDataframeFromCSV($map.gtfsDirectory+"/stop_times.txt"))
 #end
 #set ($mRoutesById = $functions.getMap($routes, "route_id"))
 #set ($mStopById = $functions.getMap($stops, "stop_id"))
