@@ -25,15 +25,18 @@ paths:
        **This API loads GTFS feeds and starts the conversion.**
        
        Send one ZIP archive with the GTFS tables at its root. Each conversion reads only the tables in that archive, including when multiple requests for the same feed overlap.
+
+       Without a map, the URL feed name becomes the NeTEx feed_id. Agencies come from agency.txt. With multiple agencies, each must have a unique agency_id and every route must reference one. A single agency may omit its ID and use the feed_id. A configured map takes precedence.
        
        The conversion is executed asynchronously as it can take a long time depending on the size of the loaded GTFS feeds. The call returns an identifier in case of success to check the conversion status with the dedicated REST API
       parameters:
       - name: feed
         in: path
-        description: Identifier of the GTFS/GTFS-RT feeds loaded. Must be equivalent to the one used in the map name. 
+        description: Stable dataset identifier. Optional overrides come from config/map_{feed}.txt.
         required: true
         schema:
           type: string
+          pattern: '^[A-Za-z0-9_-][A-Za-z0-9._-]{0,199}$'
       - name: split
         in: query
         description: |-
@@ -68,19 +71,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/conversion_started"   
         '400':
-          description: In case the zip file with GTFS feeds was not uploaded
+          description: Invalid feed identifier or GTFS ZIP archive.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"          
-        '404':
-          description: In case there is no map for the feed specified in the call
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
         '500':
-          description: In case an error occurs inside the converter.
+          description: An existing feed map is unreadable or malformed, or the converter could not start the job.
 
 
   /convergo/netex/{conversionId}:
@@ -114,6 +111,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/conversion_in_progress"   
+        '500':
+          description: Conversion failed. Check the response details for errors such as unknown agency references or conflicting agency timezones without a timezone override.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 
   /convergo/siri-et/{feed}:
     get:

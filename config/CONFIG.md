@@ -1,8 +1,12 @@
 # Config Map Variables Reference
 
-For a request to feed `tu`, put the map in `config/map_tu.txt`. Use one `key:value` pair per line, as in [map_gtt.txt](./map_gtt.txt).
+For NeTEx, the map is optional. For example, an upload to `/gtfs/feed/upload/tu` uses `tu` as its feed ID when `config/map_tu.txt` is absent. The upload reads the agencies from `agency.txt` and leaves the configuration directory untouched.
 
-### Required Variables
+To override the defaults, create `config/map_tu.txt` in UTF-8 without a byte order mark. Write one `key:value` pair per line, as in [map_gtt.txt](./map_gtt.txt). Start the value immediately after the first colon. For NeTEx, blank lines and lines beginning with `#` are ignored. An unreadable map, a malformed entry, a duplicate key or a missing `feed_id` causes an upload error.
+
+SIRI requires a map with `feed_id` and a URL for each requested service (`gtfs_url_vehicle`, `gtfs_url_trip_update` or `gtfs_url_alert`).
+
+### Required in a map
 
 | Variable | Type | Description | Example Value |
 |----------|------|-------------|---------------|
@@ -14,11 +18,11 @@ For a request to feed `tu`, put the map in `config/map_tu.txt`. Use one `key:val
 |----------|------|---------|-------------|
 | `country_code` | String | `IT` | Country code (ISO 3166-1 alpha-2) used to construct identifiers | `"IT"` |
 | `local_code` | String | *null* | Local/regional code (recommended usage of NUTS codes) concatenated with `{country_code}` for identifiers. It is possible to provide a specific value or the name of the Italian region (automatically mapped to the corresponding NUTS code). | `"lazio"` |
-| `participant_ref` | String | `{country_code}:{local_code}-RAP` | Identifier used to populate the `ParticipantRef` information in NeTEx |
+| `participant_ref` | String | `{country_code}:{local_code}-RAP` | NeTEx participant, e.g. `IT-RAP` when no local code is supplied |
 | `description` | String | `{participant_ref} - NeTEx Italian Profile` | Description for the NeTEx dataset |
-| `timezone` | String | `"Europe/Rome"` | Timezone for the dataset |
+| `timezone` | String | `agency_timezone`, then `Europe/Rome` | NeTEx timezone and validity offsets. Conflicting agency timezones cause an error unless this override is set. |
 
-For each agency in the GTFS `agency.txt` file, additional variables can be defined:
+Each agency in `agency.txt` can have its own overrides. A single agency without an ID uses `feed_id`. Convergo leaves the regional code unset and uses agency IDs as technical identifiers unless you supply these values.
 
 | Variable | Type | Default | Description |
 |----------|------|---------|-------------|

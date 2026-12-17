@@ -23,6 +23,8 @@ NOTES:
 *#
 
 
+#set ($operators = $functions.getOperators())
+#set ($timezone = $operators.timezone())
 #if($map.routeParameter)
     #set($routeParameter = $map.routeParameter)
     #set($routesToBeFiltered = [])
@@ -64,10 +66,10 @@ feed_info fields = [feed_publisher_name - feed_publisher_url - feed_lang - *defa
 #if($feedInfos && !$feedInfos.isEmpty())
     #set ($feedInfo = $feedInfos[0])
     #if($feedInfo.feed_start_date)
-        #set ($start_date = $functions.getFormattedDateWithTimeZone($feedInfo.feed_start_date,false))
+        #set ($start_date = $functions.getFormattedDateWithTimeZone($feedInfo.feed_start_date,false, $timezone))
     #end
     #if($feedInfo.feed_end_date)
-        #set ($end_date = $functions.getFormattedDateWithTimeZone($feedInfo.feed_end_date,true))
+        #set ($end_date = $functions.getFormattedDateWithTimeZone($feedInfo.feed_end_date,true, $timezone))
     #end
 #else
     #set ($feedInfo = {})
@@ -76,30 +78,15 @@ feed_info fields = [feed_publisher_name - feed_publisher_url - feed_lang - *defa
 #* Use the same calendar bounds for the full document and every split frame. *#
 #set ($calendar = $functions.getCalendar())
 #if(!$calendar.services().isEmpty())
-    #set ($start_date = $functions.getFormattedDateWithTimeZone($calendar.startDate(), false))
-    #set ($end_date = $functions.getFormattedDateWithTimeZone($calendar.endDate(), true))
+    #set ($start_date = $functions.getFormattedDateWithTimeZone($calendar.startDate(), false, $timezone))
+    #set ($end_date = $functions.getFormattedDateWithTimeZone($calendar.endDate(), true, $timezone))
 #end
 
 #*
 AGENCY
 agency fields: [?agency_id? - agency_name - agency_url - agency_timezone - *agency_lang* - *agency_phone* - *agency_fare_url* - *agency_email*]
 *#
-#set ($agencies = $functions.getDataframeFromCSV($map.gtfsDirectory+"/agency.txt"))
-#foreach($agency in $agencies)
-    #set($vat_key = $agency.agency_id + "_vat")
-    #if($map[$vat_key])
-        #set($agency.technical_identifier = $map[$vat_key])
-    #else
-        #set($agency.technical_identifier = $agency.agency_id)
-    #end
-    #set($organisation_type_key = $agency.agency_id + "_organisation_type")
-    #if($map[$organisation_type_key])
-        #set($agency.agency_organisation_type = $map[$organisation_type_key])
-    #else
-        #set($agency.agency_organisation_type = "operator")
-    #end
-#end
-#set($mAgencies = $functions.getMap($agencies, "agency_id"))
+#set ($agencies = $operators.agencies())
 
 #*
 STOPS
@@ -151,26 +138,13 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
     route fields = [route_id - ?agency_id? - ?route_short_name? - ?route_long_name? - *route_desc* - route_type - *route_url* - *route_color* -
                 *route_text_color* - *route_sort_order* - ?continuous_pickup? - ?continuous_drop_off? - ?network_id?]
     *#
-    #set ($routes = $functions.getDataframeFromCSV($map.gtfsDirectory+"/routes.txt"))
+    #set ($routes = $operators.routes())
     #if($routesToBeFiltered)
         #set ($routes = $functions.getFilteredDataframe($routes, "route_id", $routesToBeFiltered))
     #end
     #* Map routes by route_id to be used to retrieve the stop type (e.g. bus/rail/ecc... stop) *#
     #set ($mRoutesById = $functions.getMap($routes, "route_id"))
 
-    #* Propagate agency technical identifier to the routes *#
-    #foreach($route in $routes)
-        #* If $route.agency_id is not set then a single agency in agency.txt is assumed. *#                    
-        #if(!$route.agency_id)
-            #set ($route.agency_id = $agencies[0].technical_identifier)
-        #else
-            #set ($agency = $mAgencies.get($route.agency_id))
-            #set ($route.agency_id = $agency.technical_identifier)
-        #end
-    #end
-#end
-
-#if($addServiceFrame || $addTimeTableFrame)
     #*
     TRIPS
     trips fields = [route_id - service_id - trip_id - *trip_headsign* - *trip_short_name* - *direction_id* - *block_id* - ?shape_id? - *wheelchair_accessible* - *bikes_allowed*]
@@ -185,7 +159,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
     #set ($lmTripsByShape = $functions.getListMap($trips, "shape_id"))
 
     #foreach($trip in $trips)
-        #set($trip.agency_id = $mRoutesById.get($trip.route_id).agency_id)
+        #set($trip.operator_id = $mRoutesById.get($trip.route_id).operator_id)
     #end
 
     #*
@@ -357,11 +331,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
     #set ($locationCode = $countryCode)
 #end
 
-#if ($map.feed_id)
-    #set ($feed_id = $map.feed_id)
-#else
-    #set ($feed_id = $agencies[0].agency_id)
-#end
+#set ($feed_id = $map.feed_id)
 
 #* TODO For now the NeTEx geographicalUnits field is not handled, consider insertion via map *#
 
@@ -385,10 +355,6 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
 #set($codespace_description = $map.codespace_description)
 
 #* DEFAULTS *#
-#set($timezone = "Europe/Rome")
-#if($map.timezone)
-    #set($timezone = $map.timezone)
-#end
 #if ($map.service_calendar_name)
     #set($service_calendar_name = $map.service_calendar_name)
 #else
@@ -1056,11 +1022,6 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                     <routes>
                         #foreach($trip in $trips)
                         #set($route = $mRoutesById.get($trip.route_id))
-                        #if(!$route.agency_id)
-                            #set ($agencyRef = $agencies[0].agency_id)
-                        #else
-                            #set ($agencyRef = $route.agency_id)
-                        #end
                         <Route id="$locationCode:Route:$feed_id:$trip.trip_id" version="$route_version">
                             <LineRef ref="$locationCode:Line:$feed_id:$route.route_id" version="$line_version"/>
                             #set($pointsInSequence = $lmStopTimesByTrip.get($trip.trip_id))
@@ -1082,8 +1043,8 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                     <lines>
                         #foreach($route in $routes)
                         <Line id="$locationCode:Line:$feed_id:$route.route_id" version="$line_version">
-                            <Name>$route.route_long_name</Name>
-                            <ShortName>$route.route_short_name</ShortName>
+                            <Name>#if($route.route_long_name)$route.route_long_name#else$route.route_short_name#end</Name>
+                            #if($route.route_short_name)<ShortName>$route.route_short_name</ShortName>#end
                             #if($route.route_desc)
                             <Description>$route.route_desc</Description>
                             #end
@@ -1091,9 +1052,9 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                             #if($route.route_url)
                             <Url>$route.route_url</Url>
                             #end
-                            <PublicCode>$route.route_short_name</PublicCode>
+                            #if($route.route_short_name)<PublicCode>$route.route_short_name</PublicCode>#end
                             <PrivateCode>$route.route_id</PrivateCode>
-                            <OperatorRef ref="$locationCode:Operator:$feed_id:$route.agency_id" version="$operator_ref_version"/>
+                            <OperatorRef ref="$locationCode:Operator:$feed_id:$route.operator_id" version="$operator_ref_version"/>
                             #* Not defined in the NeTEX italian profile *#
                             #if($route.route_color || $route.route_text_color)
 							<Presentation>
@@ -1363,7 +1324,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                                     <DayTypeRef ref="$locationCode:DayType:$feed_id:$trip.service_id" version="$day_type_ref_version"/>
                                 </dayTypes>
                                 <ServiceJourneyPatternRef ref="$locationCode:ServiceJourneyPattern:$feed_id:$tripId" version="$service_journey_pattern_ref_version"/>
-                                <OperatorRef ref="$locationCode:Operator:$feed_id:$trip.agency_id" version="$operator_ref_version"/>
+                                <OperatorRef ref="$locationCode:Operator:$feed_id:$trip.operator_id" version="$operator_ref_version"/>
                                 #if($trip.direction_id)
                                 <DirectionType>$functions.getDirection($trip.direction_id)</DirectionType>
                                 #end

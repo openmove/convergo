@@ -4,6 +4,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Map;
@@ -178,6 +179,53 @@ public class Utils {
 		}
 	}
 	
+	/** Use upload defaults only when the directory or map entry is genuinely absent. */
+	public static TemplateMap getNetexConfig(String feed) throws IOException {
+		// The same name is a path segment, a Camel file URI component and part of XML IDs.
+		// Camel skips hidden archives on download, so a leading period is invalid too.
+		if (feed == null || !feed.matches("[A-Za-z0-9_-][A-Za-z0-9._-]{0,199}")) {
+			throw new IllegalArgumentException("Invalid feed identifier");
+		}
+		Path directory = Path.of(EXTERNAL_MAPS_FOLDER_PATH);
+		Path file = directory.resolve(MAP_COMMON_FILE_PATH + feed + MAP_FILE_EXTENSION);
+		// Follow working symlinks, but never treat a dangling link as a missing configuration.
+		if (Files.notExists(directory, LinkOption.NOFOLLOW_LINKS)
+				|| (Files.isDirectory(directory) && Files.notExists(file, LinkOption.NOFOLLOW_LINKS))) {
+			log.info("No map for feed {}. Using NeTEx defaults with feed_id={}", feed, feed);
+			return new TemplateMap(Map.of("feed_id", feed));
+		}
+		if (!Files.isRegularFile(file)) {
+			throw new IOException("Expected a regular feed configuration file");
+		}
+
+		// TemplateMap's stream constructor silently skips malformed lines.
+		TemplateMap map = new TemplateMap(Map.of());
+		try (var reader = Files.newBufferedReader(file)) {
+			int lineNumber = 0;
+			String line;
+			while ((line = reader.readLine()) != null) {
+				lineNumber++;
+				if (line.isBlank() || line.stripLeading().startsWith("#")) {
+					continue;
+				}
+				String[] pair = line.split(":", 2);
+				if (pair.length != 2 || pair[0].isBlank()) {
+					throw new IOException("Expected a key:value entry at line " + lineNumber);
+				}
+				if (pair[1].isEmpty() && !pair[0].equals("feed_id")) {
+					continue;
+				}
+				if (pair[1].isBlank() || map.putIfAbsent(pair[0], pair[1]) != null) {
+					throw new IOException("Invalid or duplicate feed configuration entry at line " + lineNumber);
+				}
+			}
+		}
+		if (!map.containsKey("feed_id")) {
+			throw new IOException("Missing feed_id");
+		}
+		return map;
+	}
+
 	/**
 	 * Retrieve the configuration map for the specified operator
 	 * @param operatorId: Id of the operator to retrieve the map configuration from

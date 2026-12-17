@@ -19,7 +19,7 @@ final class NetexRenderer {
 
     NetexRenderer(GtfsUpload upload, Path source) throws Exception {
         this.upload = upload;
-        this.functions = new ConvergoFunctions(upload.input());
+        this.functions = new ConvergoFunctions(upload.input(), upload.config());
         // Chimera writes <template>.tmp.vm when trimming. Never share that scratch file.
         Path copy = Files.copy(source, upload.workspace().resolve(Utils.TEMPLATE_NETEX_FILE_NAME));
         Path trimmed = executor.trimTemplate(copy);
@@ -41,7 +41,7 @@ final class NetexRenderer {
             commons.put(Utils.NETEX_CONTROL_VARIABLE_TIME_TABLE_FRAME, "false");
             render("commons", commons);
 
-            var routes = ConvergoFunctions.getDataframeFromCSV(upload.input().resolve(Utils.GTFS_ROUTES_FILE).toString());
+            var routes = functions.getOperators().routes();
             for (String route : ConvergoFunctions.getMap(routes, "route_id").keySet()) {
                 TemplateMap map = withoutFrames();
                 map.put(Utils.NETEX_CONTROL_VARIABLE_SERVICE_FRAME, "true");

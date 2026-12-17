@@ -58,25 +58,24 @@ The [Compose file](./docker-compose.yaml) references the upstream 1.0 image. To 
 
 ```sh
 revision=$(git rev-parse HEAD)
-git archive "$revision" | docker build -t openmove/convergo:astrolabe-m8-calendar \
+git archive "$revision" | docker build -t openmove/convergo:local \
   --label "org.opencontainers.image.revision=$revision" \
   --label org.opencontainers.image.source=https://github.com/openmove/convergo -
-docker run --rm -p 127.0.0.1:8080:8080 -e TZ=Europe/Rome \
-  -v "$PWD/config:/home/config:ro" openmove/convergo:astrolabe-m8-calendar
+docker run --rm -p 127.0.0.1:8080:8080 -e TZ=Europe/Rome openmove/convergo:local
 ```
 
-The following command uploads `feed.zip` using the map in `config/map_tu.txt`. Place GTFS tables at the root of the ZIP.
+Place the GTFS tables at the root of `feed.zip`. You can upload it without creating a configuration file. Choose a stable feed name such as `city-bus` and reuse it for timetable updates.
 
 ```sh
 curl -fsS -H 'Content-Type: application/octet-stream' --data-binary @feed.zip \
-  http://127.0.0.1:8080/api/v1/convergo/gtfs/feed/upload/tu
+  http://127.0.0.1:8080/api/v1/convergo/gtfs/feed/upload/city-bus
 ```
 
 Use the `details` value from the JSON response as the conversion ID. Poll `GET /api/v1/convergo/netex/{conversionId}` until the response changes from JSON to a ZIP archive. To split the output, append `?split=frames` or `?split=lines` to the upload URL.
 
 ### Manual build
 
-Use JDK 17 or later and Maven 3.9.5 or later. Run `mvn clean verify` to compile the application, run the regression tests and build `target/convergo.jar`. Start the service with `java -jar target/convergo.jar` from the directory containing `config/`.
+Use JDK 17 or later and Maven 3.9.5 or later. Run `mvn clean verify` to compile the application, run the regression tests and build `target/convergo.jar`. Start the service with `java -jar target/convergo.jar`. The service looks for optional maps in `config/` under the working directory.
 
 ### Requirements
 
@@ -127,17 +126,25 @@ The current GTFS-RT messages are supported:
 - Alert
 
 Additional notes:
-- GTFS feeds without the `feed_info.txt` file can be mapped, provided an appropriate configuration is supplied.
-- The converter supports multi-agency feed files (multiple agencies in the `agency.txt` file), provided an appropriate configuration is supplied.
+- NeTEx uploads support single and multi-agency feeds with or without `feed_info.txt`.
 - All `location_type` values in the `stops.txt` file are managed, mapped in NeTEx as Quay, StopPlace, StopPlaceEntrance, BoardingPosition, and PathJunction. However, some types are not directly supported by the Italian NeTEx profile.
 - If not present, the `shape_dist_traveled` field in both the `stop_times.txt` and `shapes.txt` files is calculated using the haversine formula applied to the coordinates of consecutive points.
 
 ## Converter Configuration
 
-For the conversion to actually work, it is necessary to define the map related to a specific GTFS/GTFS-RT feed. These files must be placed within the [config](./config) folder and must be in `.txt` format.
-The map file contains essential information for the converter to perform the conversion and is referenced within the templates defined above. It is important to define a single file for GTFS and GTFS-RT feeds related to the same operator to ensure proper alignment of identifiers.
+### NeTEx uploads
 
-Name the map `map_<feed>.txt` using the feed identifier in the request URL. See [CONFIG.md](./config/CONFIG.md) for the available settings.
+The `{feed}` in the upload URL identifies the dataset. Use 1–200 ASCII letters, digits, underscores, hyphens or periods, with no leading period. Without a map, Convergo uses this name as `feed_id` and converts all lines. For example, uploading `city-bus` with agencies `A` and `B` produces operators `IT:Operator:city-bus:A` and `IT:Operator:city-bus:B`.
+
+Convergo reads the operators from `agency.txt` and links each line and its journeys through `routes.txt`. A single agency can omit `agency_id`, in which case its ID defaults to `feed_id`. Routes may omit the reference when there is only one agency. With multiple agencies, each needs a unique ID and each route must reference one of them. Ambiguous references fail the conversion and appear in the status response.
+
+The configured `timezone` applies to the whole dataset. Otherwise Convergo uses the common `agency_timezone` and reports a conversion error if the agencies disagree. If neither source supplies a timezone, Convergo uses `Europe/Rome`.
+
+To supply a regional code, VAT numbers or other [overrides](./config/CONFIG.md), create one `config/map_<feed>.txt` per dataset. For Docker, add `-v "$PWD/config:/home/config:ro"` before the image name in the run command. An existing map must be readable and include `feed_id`. An invalid map fails the upload so a configuration error cannot silently change identifiers.
+
+When upgrading, check the spelling and case of your feed names. A request for `TU` on a case-sensitive filesystem will use the defaults if only `map_tu.txt` exists. If you previously used the presence of a map to restrict uploads, apply those restrictions at the API boundary.
+
+**SIRI** still requires a map with the corresponding GTFS-RT URL. Use the same map for related GTFS and GTFS-RT feeds to keep their identifiers aligned. Uploads without a map do not create a SIRI snapshot.
 
 An example is made available in the [config](./config) folder for the Gruppo Torinese Trasporti (GTT). The corresponding GTFS file can be downloaded from [here](https://mobilitydatabase.org/feeds/gtfs/mdb-2687) to test the converter. Note that the provided configuration only generates the NeTEx output for a specific route to limit resource requirements, you can remove the `routeParameter` variable from the config to get the complete output.
 

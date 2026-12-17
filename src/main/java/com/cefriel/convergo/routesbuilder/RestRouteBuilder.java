@@ -122,7 +122,7 @@ public class RestRouteBuilder extends RouteBuilder {
 		 	 		.name(Utils.REST_GTFS_OPERATOR_PARAM)
 		 	 		.type(RestParamType.path)
 		 	 		.required(true)
-		 	 		.description("Identifier of the GTFS data feed for which GTFS feeds are being loaded")
+					.description("Feed identifier. Used as feed_id when config/map_{feed}.txt is absent.")
 					.dataType("string")
 				.endParam()
 				.param()
