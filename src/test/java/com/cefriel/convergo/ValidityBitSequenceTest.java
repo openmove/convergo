@@ -27,6 +27,32 @@ class ValidityBitSequenceTest {
     }
 
     @Test
+    void onlyAdditionsForThisServiceExtendThePeriod() {
+        assertEquals("10110111101", functions.getValidityBitSequence(
+                "DAILY", DAILY, "20270104", "20270110", List.of(
+                        Map.of("service_id", "DAILY", "date", "20270112", "exception_type", "1"),
+                        Map.of("service_id", "DAILY", "date", "20270106", "exception_type", "2"),
+                        Map.of("service_id", "DAILY", "date", "20270102", "exception_type", "1"),
+                        Map.of("service_id", "DAILY", "date", "20270101", "exception_type", "2"),
+                        Map.of("service_id", "OTHER", "date", "20270113", "exception_type", "1"))));
+    }
+
+    @Test
+    void datesOnlyServicesHaveIndependentPeriodsAndNoRecurringWeekdays() {
+        var calendar = GtfsCalendar.from(List.of(), List.of(
+                Map.of("service_id", "A", "date", "20280301", "exception_type", "1"),
+                Map.of("service_id", "B", "date", "20280303", "exception_type", "1"),
+                Map.of("service_id", "A", "date", "20280228", "exception_type", "1"),
+                Map.of("service_id", "B", "date", "20280305", "exception_type", "2")));
+
+        assertEquals("20280228", calendar.startDate());
+        assertEquals("20280303", calendar.endDate());
+        assertEquals(List.of(
+                new GtfsCalendar.Service("A", "20280228", "20280301", "", "101"),
+                new GtfsCalendar.Service("B", "20280303", "20280303", "", "1")), calendar.services());
+    }
+
+    @Test
     void resumesTheRegularScheduleAfterAnException() {
         assertEquals("1101111", functions.getValidityBitSequence(
                 "DAILY", DAILY, "20270104", "20270110",

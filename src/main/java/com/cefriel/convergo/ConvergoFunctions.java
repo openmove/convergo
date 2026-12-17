@@ -4,6 +4,7 @@ import com.cefriel.template.utils.TemplateFunctions;
 import com.cefriel.template.io.Reader;
 
 import java.io.File;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -33,11 +34,21 @@ public class ConvergoFunctions extends TemplateFunctions {
      */
     private static final DateTimeFormatter formatterOutputTimeZone = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSXXX");
 
-    /**
-     * Formatter for compact date strings (yyyyMMdd).
-     */
-    DateTimeFormatter compactDateFormatter = DateTimeFormatter.ofPattern("yyyyMMdd");
-    
+    private final GtfsCalendar calendar;
+
+    public ConvergoFunctions() {
+        this.calendar = new GtfsCalendar("", "", List.of());
+    }
+
+    /** Load the service calendar once for all templates in this NeTEx conversion. */
+    public ConvergoFunctions(Path gtfsDirectory) {
+        this.calendar = GtfsCalendar.read(gtfsDirectory);
+    }
+
+    public GtfsCalendar getCalendar() {
+        return calendar;
+    }
+
     /**
      * Returns the region code for a given region name.
      * @param regionName The name of the region (e.g., "lombardia")
@@ -197,7 +208,8 @@ public class ConvergoFunctions extends TemplateFunctions {
     }
 
     /**
-     * Calculates one validity bit per day from startDate through endDate, including both dates.
+     * Calculates one bit per day of the inclusive operating period. Additions outside
+     * the weekly range extend the period, with no regular service in the gaps.
      * @param serviceId Service identifier
      * @param weekdaysBitList List of binary values for weekdays [monday=0, ..., sunday=6]
      * @param startDate Start date in yyyyMMdd format
@@ -205,29 +217,9 @@ public class ConvergoFunctions extends TemplateFunctions {
      * @param exceptionDays List of exception days from calendar_dates.txt
      * @return String containing the validity bit sequence for the interval
      */
-    public String getValidityBitSequence(String serviceId, List<String> weekdaysBitList, String startDate, String endDate, List<Map<String, String>> exceptionDays){
-        LocalDate start = LocalDate.parse(startDate, compactDateFormatter);
-        LocalDate end = LocalDate.parse(endDate, compactDateFormatter);
-        StringBuilder validityBitSequence = new StringBuilder();
-
-        for (LocalDate day = start; !day.isAfter(end); day = day.plusDays(1)) {
-            String exceptionType = null;
-            if (exceptionDays != null) {
-                for (Map<String, String> ex : exceptionDays) {
-                    if (LocalDate.parse(ex.get("date"), compactDateFormatter).equals(day)) {
-                        exceptionType = ex.get("exception_type");
-                        break;
-                    }
-                }
-            }
-            if (exceptionType == null) {
-                validityBitSequence.append(weekdaysBitList.get(day.getDayOfWeek().getValue() - 1));
-            } else {
-                validityBitSequence.append(exceptionType.equals("2") ? '0' : '1');
-            }
-        }
-
-        return validityBitSequence.toString();
+    public String getValidityBitSequence(String serviceId, List<String> weekdaysBitList, String startDate,
+                                         String endDate, List<Map<String, String>> exceptionDays) {
+        return GtfsCalendar.validityBits(serviceId, weekdaysBitList, startDate, endDate, exceptionDays);
     }
 
     /**

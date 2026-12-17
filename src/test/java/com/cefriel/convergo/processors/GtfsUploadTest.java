@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.StringReader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -21,6 +22,9 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.xpath.XPathFactory;
+
 import org.apache.camel.Exchange;
 import org.apache.camel.ProducerTemplate;
 import org.apache.camel.builder.AdviceWith;
@@ -32,6 +36,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.xml.sax.InputSource;
 
 import com.cefriel.convergo.Utils;
 import com.cefriel.convergo.Utils.ConversionStatus;
@@ -156,6 +163,97 @@ class GtfsUploadTest {
         } finally {
             pool.shutdownNow();
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "frames", "lines"})
+    void datesAloneDefineAServiceWithAnInactiveGap(String split) throws Exception {
+        var files = feed("Sparse");
+        files.remove("calendar.txt");
+        files.put("calendar_dates.txt", "service_id,date,exception_type\nD,20270108,1\nD,20270106,1\n");
+        assertCalendar(result(upload(files, split)), "2027-01-06", "2027-01-08",
+                new Period("D", "2027-01-06", "2027-01-08", "101"));
+    }
+
+    @Test
+    void singleAdditionDefinesAOneDayService() throws Exception {
+        var files = feed("One day");
+        files.remove("calendar.txt");
+        files.put("calendar_dates.txt", "service_id,date,exception_type\nD,20270106,1\n");
+        assertCalendar(result(upload(files, "")), "2027-01-06", "2027-01-06",
+                new Period("D", "2027-01-06", "2027-01-06", "1"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "frames", "lines"})
+    void weeklyExceptionsAndAdditionalServicesShareOneCalendar(String split) throws Exception {
+        var files = feed("Mixed");
+        files.merge("trips.txt", "METROU,EXTRA,T2,End,0\n", String::concat);
+        files.merge("stop_times.txt", "T2,09:00:00,09:00:00,S1,1\nT2,09:10:00,09:10:00,S2,2\n", String::concat);
+        files.put("calendar_dates.txt", """
+                service_id,date,exception_type
+                EXTRA,20270104,1
+                D,20270110,2
+                EXTRA,20270106,1
+                """);
+        assertCalendar(result(upload(files, split)), "2027-01-04", "2027-01-10",
+                new Period("D", "2027-01-04", "2027-01-10", "1111110"),
+                new Period("EXTRA", "2027-01-04", "2027-01-06", "101"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "frames", "lines"})
+    void additionsExtendValidityWithoutExtendingTheWeeklyRule(String split) throws Exception {
+        var files = feed("Extended");
+        files.put("calendar_dates.txt", """
+                service_id,date,exception_type
+                D,20270112,1
+                D,20270106,2
+                D,20270102,1
+                D,20270101,2
+                D,20270113,2
+                """);
+        assertCalendar(result(upload(files, split)), "2027-01-02", "2027-01-12",
+                new Period("D", "2027-01-02", "2027-01-12", "10110111101"));
+    }
+
+    private record Period(String service, String start, String end, String bits) {}
+
+    private void assertCalendar(Map<String, String> archive, String start, String end, Period... periods)
+            throws Exception {
+        var parser = DocumentBuilderFactory.newInstance().newDocumentBuilder();
+        var xpath = XPathFactory.newInstance().newXPath();
+        // Split archives place journeys and their referenced day types in different documents.
+        var combined = parser.newDocument();
+        var root = combined.appendChild(combined.createElement("archive"));
+        for (String xml : archive.values()) {
+            var doc = parser.parse(new InputSource(new StringReader(xml)));
+            assertTrue(xpath.evaluate("//ValidBetween/FromDate", doc).startsWith(start + "T00:00:00"));
+            assertTrue(xpath.evaluate("//ValidBetween/ToDate", doc).startsWith(end + "T23:59:59"));
+            root.appendChild(combined.importNode(doc.getDocumentElement(), true));
+        }
+        assertEquals(1, combined.getElementsByTagName("ServiceCalendar").getLength());
+        assertEquals(start, xpath.evaluate("//ServiceCalendar/FromDate", combined));
+        assertEquals(end, xpath.evaluate("//ServiceCalendar/ToDate", combined));
+        for (String tag : Set.of("DayType", "UicOperatingPeriod", "DayTypeAssignment", "ServiceJourney")) {
+            assertEquals(periods.length, combined.getElementsByTagName(tag).getLength(), tag);
+        }
+        for (int i = 0; i < periods.length; i++) {
+            Period p = periods[i];
+            String suffix = ":" + operator + ":" + p.service();
+            String day = "IT:ITC1:DayType" + suffix;
+            String period = "IT:ITC1:UicOperatingPeriod" + suffix;
+            String path = "//UicOperatingPeriod[@id='" + period + "']";
+            assertEquals(p.start() + "T00:00:00", xpath.evaluate(path + "/FromDate", combined));
+            assertEquals(p.end() + "T23:59:59", xpath.evaluate(path + "/ToDate", combined));
+            assertEquals(p.bits(), xpath.evaluate(path + "/ValidDayBits", combined));
+            assertEquals(p.service(), xpath.evaluate("//DayType[@id='" + day + "']/Name", combined));
+            String assignment = "//DayTypeAssignment[@order='" + (i + 1) + "']";
+            assertEquals(day, xpath.evaluate(assignment + "/DayTypeRef/@ref", combined));
+            assertEquals(period, xpath.evaluate(assignment + "/OperatingPeriodRef/@ref", combined));
+            assertEquals("1", xpath.evaluate("count(//ServiceJourney/dayTypes/DayTypeRef[@ref='" + day + "'])", combined));
+        }
+        assertClean();
     }
 
     @Test

@@ -26,7 +26,7 @@ The conversion functionalities are exposed by **`convergo`** through a set of AP
 
 - _Parameters_: The output of the conversion can be configured to generate a single file with all NeTEx Frames or multiple files organized by Frame type or service line.
 
-- For each service in `calendar.txt`, NeTEx `ValidDayBits` contains one bit per date from `start_date` through `end_date`, inclusive. Exceptions in `calendar_dates.txt` override the weekly schedule, including on the last day. A one-day period has exactly one bit.
+- The converter combines `calendar.txt` and `calendar_dates.txt` by `service_id`. It also accepts feeds that define all service dates in `calendar_dates.txt`. See [Service calendars](#service-calendars).
 
 **GTFS-RT → SIRI Conversion**
 
@@ -58,11 +58,11 @@ The [Compose file](./docker-compose.yaml) references the upstream 1.0 image. To 
 
 ```sh
 revision=$(git rev-parse HEAD)
-git archive "$revision" | docker build -t openmove/convergo:astrolabe-m8 \
+git archive "$revision" | docker build -t openmove/convergo:astrolabe-m8-calendar \
   --label "org.opencontainers.image.revision=$revision" \
   --label org.opencontainers.image.source=https://github.com/openmove/convergo -
 docker run --rm -p 127.0.0.1:8080:8080 -e TZ=Europe/Rome \
-  -v "$PWD/config:/home/config:ro" openmove/convergo:astrolabe-m8
+  -v "$PWD/config:/home/config:ro" openmove/convergo:astrolabe-m8-calendar
 ```
 
 The following command uploads `feed.zip` using the map in `config/map_tu.txt`. Place GTFS tables at the root of the ZIP.
@@ -85,6 +85,18 @@ For the average case, it is recommended to use machines with at least 8GB of RAM
 Please note that you may want to adjust the JVM memory directives for executing the JAR or the Docker container (default: `-Xmx8g`).
 
 ## Usage Notes
+
+### Service calendars
+
+Each service has a NeTEx `DayType` and a `UicOperatingPeriod` linked by a `DayTypeAssignment`. The first and last dates are inclusive. Each bit in `ValidDayBits` represents one date, with `1` for service and `0` for no service.
+
+- A weekly rule applies only between its `start_date` and `end_date`. Dated additions and cancellations override the rule, including on the final day.
+- A service defined only by additions runs on those dates alone. For example, additions on 6 and 8 January yield `101` for 6–8 January. A single addition yields `1`.
+- Additions outside the weekly range extend the operating period. A daily service from 4–10 January with a cancellation on the 6th and additions on the 2nd and 12th yields `10110111101` for 2–12 January. The 3rd and 11th remain inactive. Cancellations alone never extend the period.
+
+All documents in the ZIP share the earliest start and latest end across the service periods. In split output, resolve journey references against the calendar in `ServiceCalendarFrame.xml` for `split=frames` or `commons.xml` for `split=lines`.
+
+### Supported GTFS data
 
 The converter does not provide or contemplate the use of fields that are not defined in the specification provided by the [General Transit Feed Specification Reference](https://gtfs.org/documentation/schedule/reference/). It is therefore recommended to perform a pre-processing phase of GTFS feeds to evaluate their correctness through available validation tools such as:
 

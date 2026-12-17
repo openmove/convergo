@@ -14,10 +14,12 @@ import com.cefriel.template.io.xml.XMLFormatter;
 final class NetexRenderer {
     private final TemplateExecutor executor = new TemplateExecutor(true, false, false, new XMLFormatter());
     private final GtfsUpload upload;
+    private final ConvergoFunctions functions;
     private final Path template;
 
     NetexRenderer(GtfsUpload upload, Path source) throws Exception {
         this.upload = upload;
+        this.functions = new ConvergoFunctions(upload.input());
         // Chimera writes <template>.tmp.vm when trimming. Never share that scratch file.
         Path copy = Files.copy(source, upload.workspace().resolve(Utils.TEMPLATE_NETEX_FILE_NAME));
         Path trimmed = executor.trimTemplate(copy);
@@ -62,6 +64,6 @@ final class NetexRenderer {
 
     private void render(String name, TemplateMap map) throws Exception {
         map.put("gtfsDirectory", upload.input().toString());
-        executor.executeMapping(Map.of(), template, upload.output().resolve(name + ".xml"), new ConvergoFunctions(), map);
+        executor.executeMapping(Map.of(), template, upload.output().resolve(name + ".xml"), functions, map);
     }
 }

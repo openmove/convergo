@@ -73,6 +73,13 @@ feed_info fields = [feed_publisher_name - feed_publisher_url - feed_lang - *defa
     #set ($feedInfo = {})
 #end
 
+#* Use the same calendar bounds for the full document and every split frame. *#
+#set ($calendar = $functions.getCalendar())
+#if(!$calendar.services().isEmpty())
+    #set ($start_date = $functions.getFormattedDateWithTimeZone($calendar.startDate(), false))
+    #set ($end_date = $functions.getFormattedDateWithTimeZone($calendar.endDate(), true))
+#end
+
 #*
 AGENCY
 agency fields: [?agency_id? - agency_name - agency_url - agency_timezone - *agency_lang* - *agency_phone* - *agency_fare_url* - *agency_email*]
@@ -137,78 +144,6 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                         "funicular":"telecabinePlatform",
                         "trolleyBus":"busPlatform"
 })
-
-#if($addServiceCalendarFrame)
-    #*
-    CALENDAR_DATES
-    calendar_dates fields = [service_id - date - exception_type]
-    *#
-
-    #set ($calendarDates = $functions.getDataframeFromCSV($map.gtfsDirectory+"/calendar_dates.txt"))
-    #set ($lmCalendarDates = $functions.getListMap($calendarDates, "service_id"))
-
-    #* Extract the calendar start_date/end_date in case calendar.txt is not present *#
-    #set ($calendarStartDate = "")
-    #set ($calendarEndDate = "")
-
-    #foreach($entry in $calendarDates)
-        #* Extract calendar start_date/end_date *#
-        #if($calendarStartDate == "" || $number.toNumber($entry.date) < $number.toNumber($calendarStartDate) )
-            #set ($calendarStartDate = $entry.date)
-        #end
-
-        #if($calendarEndDate == "" || $number.toNumber($entry.date) > $number.toNumber($calendarEndDate))
-            #set($calendarEndDate = $entry.date)
-        #end
-    #end
-
-    #*
-    CALENDAR
-    calendar fields = [service_id - monday - tuesday - wednesday - thursday - friday - saturday - sunday - start_date - end_date]
-    *#
-    #set ($calendar = $functions.getDataframeFromCSV($map.gtfsDirectory+"/calendar.txt"))
-    #* Create a calendar day map with {key="service_id", value="list of the week days with value=1 in GTFS"}. This list is used in the <DaysOfWeek> tag. *#
-    #set ($mCalendarDays = {})
-    #* Create also calendarValidityBit map with {key="service_id", value="string of bits for operating days"}. This string is use in the <ValidDayBits> tag. *#
-    #set ($mCalendarValidityBits = {})
-    #foreach($entry in $calendar)
-        #* Fill calendar day map => {key="service_id", value="string containing sequence of day e.g. Monday Tuesday Wednesday..."} *#
-        #set ($calendarDaysList = "")
-        #if($entry.monday == 1) #set($calendarDaysList = "${calendarDaysList}Monday ") #end
-        #if($entry.tuesday == 1) #set($calendarDaysList = "${calendarDaysList}Tuesday ") #end
-        #if($entry.wednesday == 1) #set($calendarDaysList = "${calendarDaysList}Wednesday ") #end
-        #if($entry.thursday == 1) #set($calendarDaysList = "${calendarDaysList}Thursday ") #end
-        #if($entry.friday == 1) #set($calendarDaysList = "${calendarDaysList}Friday ") #end
-        #if($entry.saturday == 1) #set($calendarDaysList = "${calendarDaysList}Saturday ") #end
-        #if($entry.sunday == 1) #set($calendarDaysList = "${calendarDaysList}Sunday") #end
-        #set ($mCalendarDays[$entry.service_id] = $calendarDaysList.trim())
-
-        #* Fill calendar validity bits map => {key="service_id", value="string of bits 1111101010101..."} *#
-        #set ($calendarDayValidityBitList = [])
-        #set ($void = $calendarDayValidityBitList.add($entry.monday))
-        #set ($void = $calendarDayValidityBitList.add($entry.tuesday))
-        #set ($void = $calendarDayValidityBitList.add($entry.wednesday))
-        #set ($void = $calendarDayValidityBitList.add($entry.thursday))
-        #set ($void = $calendarDayValidityBitList.add($entry.friday))
-        #set ($void = $calendarDayValidityBitList.add($entry.saturday))
-        #set ($void = $calendarDayValidityBitList.add($entry.sunday))
-        #set ($mCalendarValidityBits[$entry.service_id]=$functions.getValidityBitSequence($entry.service_id, $calendarDayValidityBitList, $entry.start_date, $entry.end_date, $lmCalendarDates[$entry.service_id]))
-
-        #* Extract calendar start_date/end_date *#
-        #if($calendarStartDate == "" || $number.toNumber($entry.start_date) < $number.toNumber($calendarStartDate) )
-            #set ($calendarStartDate = $entry.start_date)
-        #end
-
-        #if($calendarEndDate == "" || $number.toNumber($entry.end_date) > $number.toNumber($calendarEndDate))
-            #set($calendarEndDate = $entry.end_date)
-        #end
-
-        #* For start_date the 00:00:00 is added to the date to be compliant with GTFS (false boolean). *#
-        #set($start_date = $functions.getFormattedDateWithTimeZone($calendarStartDate, false))
-        #* For end_date the 23:59:59 is added to the date to be compliant with GTFS (true boolean). *#
-        #set($end_date = $functions.getFormattedDateWithTimeZone($calendarEndDate, true))
-    #end
-#end
 
 #if($addServiceFrame || $addTimeTableFrame)
     #*
@@ -772,18 +707,17 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                     <TypeOfFrameRef ref="epip:EU_PI_CALENDAR" versionRef="$service_calendar_type_of_frame_version"/>
                     <ServiceCalendar id="$locationCode:ServiceCalendar:$feed_id" version="$service_calendar_version">
                         <Name>$service_calendar_name</Name>
-                        <FromDate>$functions.formatGTFSDate($calendarStartDate)</FromDate>
-                        <ToDate>$functions.formatGTFSDate($calendarEndDate)</ToDate>
+                        <FromDate>$functions.formatGTFSDate($calendar.startDate())</FromDate>
+                        <ToDate>$functions.formatGTFSDate($calendar.endDate())</ToDate>
                         <dayTypes>
-                            #foreach($entry in $calendar)
-                            #set($days = $mCalendarDays[$entry.service_id])
-                            <DayType id="$locationCode:DayType:$feed_id:$entry.service_id" version="$day_type_version">
-                                <Name>$entry.service_id</Name>
-                                <Description>$entry.service_id</Description>
-                                #if($days)
+                            #foreach($entry in $calendar.services())
+                            <DayType id="$locationCode:DayType:$feed_id:$entry.id()" version="$day_type_version">
+                                <Name>$entry.id()</Name>
+                                <Description>$entry.id()</Description>
+                                #if($entry.daysOfWeek())
                                 <properties>
                                     <PropertyOfDay>
-                                        <DaysOfWeek>$days</DaysOfWeek>
+                                        <DaysOfWeek>$entry.daysOfWeek()</DaysOfWeek>
                                         <HolidayTypes/>
                                     </PropertyOfDay>
                                 </properties>
@@ -792,22 +726,20 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                             #end
                         </dayTypes>
                         <operatingPeriods>
-                            #foreach($entry in $calendar)
-                            <UicOperatingPeriod id="$locationCode:UicOperatingPeriod:$feed_id:$entry.service_id" version="$operating_period_version">
-                                <FromDate>$functions.formatGTFSDate($entry.start_date)T00:00:00</FromDate>
-                                <ToDate>$functions.formatGTFSDate($entry.end_date)T23:59:59</ToDate>
-                                <ValidDayBits>$mCalendarValidityBits[$entry.service_id]</ValidDayBits>
+                            #foreach($entry in $calendar.services())
+                            <UicOperatingPeriod id="$locationCode:UicOperatingPeriod:$feed_id:$entry.id()" version="$operating_period_version">
+                                <FromDate>$functions.formatGTFSDate($entry.startDate())T00:00:00</FromDate>
+                                <ToDate>$functions.formatGTFSDate($entry.endDate())T23:59:59</ToDate>
+                                <ValidDayBits>$entry.bits()</ValidDayBits>
                             </UicOperatingPeriod>
                             #end
                         </operatingPeriods>
                         <dayTypeAssignments>
-                            #set($day_type_assignment_order = 1)
-                            #foreach($entry in $calendar)
-                            <DayTypeAssignment id="$locationCode:DayTypeAssignment:$feed_id:$entry.service_id" version="$day_type_assignment_version" order="$day_type_assignment_order">
-                                <OperatingPeriodRef ref="$locationCode:UicOperatingPeriod:$feed_id:$entry.service_id" version="$operating_period_version"/>
-                                <DayTypeRef ref="$locationCode:DayType:$feed_id:$entry.service_id" version="$day_type_assignment_version"/>
+                            #foreach($entry in $calendar.services())
+                            <DayTypeAssignment id="$locationCode:DayTypeAssignment:$feed_id:$entry.id()" version="$day_type_assignment_version" order="$foreach.count">
+                                <OperatingPeriodRef ref="$locationCode:UicOperatingPeriod:$feed_id:$entry.id()" version="$operating_period_version"/>
+                                <DayTypeRef ref="$locationCode:DayType:$feed_id:$entry.id()" version="$day_type_assignment_version"/>
                             </DayTypeAssignment>
-                            #set($day_type_assignment_order = $day_type_assignment_order + 1)
                             #end
                         </dayTypeAssignments>
                     </ServiceCalendar>
