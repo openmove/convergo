@@ -22,7 +22,6 @@ NOTES:
   ?field?     = Conditional (Required or Recommended or Forbidden) check https://gtfs.org/documentation/schedule/reference/ for more details on that fields
 *#
 
-#set($operator_file_ref = $map.feed_id.toLowerCase())
 
 #if($map.routeParameter)
     #set($routeParameter = $map.routeParameter)
@@ -61,7 +60,7 @@ FEED_INFO
 feed_info fields = [feed_publisher_name - feed_publisher_url - feed_lang - *default_lang* - **feed_start_date** - **feed_end_date** -
                    **feed_version** - *feed_contact_email* - *feed_contact_url*]
 *#
-#set ($feedInfos = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/feed_info.txt"))
+#set ($feedInfos = $functions.getDataframeFromCSV($map.gtfsDirectory+"/feed_info.txt"))
 #if($feedInfos && !$feedInfos.isEmpty())
     #set ($feedInfo = $feedInfos[0])
     #if($feedInfo.feed_start_date)
@@ -78,7 +77,7 @@ feed_info fields = [feed_publisher_name - feed_publisher_url - feed_lang - *defa
 AGENCY
 agency fields: [?agency_id? - agency_name - agency_url - agency_timezone - *agency_lang* - *agency_phone* - *agency_fare_url* - *agency_email*]
 *#
-#set ($agencies = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/agency.txt"))
+#set ($agencies = $functions.getDataframeFromCSV($map.gtfsDirectory+"/agency.txt"))
 #foreach($agency in $agencies)
     #set($vat_key = $agency.agency_id + "_vat")
     #if($map[$vat_key])
@@ -100,7 +99,7 @@ STOPS
 stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_desc* - ?stop_lat? - ?stop_lon? - *zone_id* - *stop_url* -
                *location_type* - ?parent_station? - *stop_timezone* - *wheelchair_boarding* - *level_id* - *platform_code*]
 *#
-#set ($stops = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/stops.txt"))
+#set ($stops = $functions.getDataframeFromCSV($map.gtfsDirectory+"/stops.txt"))
 #set ($mStopById = $functions.getMap($stops, "stop_id"))
 #* Map stops by parent_station to retrieve entities within a station *#
 #set ($lmStopByParentStation = $functions.getListMap($stops, "parent_station"))
@@ -145,7 +144,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
     calendar_dates fields = [service_id - date - exception_type]
     *#
 
-    #set ($calendarDates = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/calendar_dates.txt"))
+    #set ($calendarDates = $functions.getDataframeFromCSV($map.gtfsDirectory+"/calendar_dates.txt"))
     #set ($lmCalendarDates = $functions.getListMap($calendarDates, "service_id"))
 
     #* Extract the calendar start_date/end_date in case calendar.txt is not present *#
@@ -167,7 +166,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
     CALENDAR
     calendar fields = [service_id - monday - tuesday - wednesday - thursday - friday - saturday - sunday - start_date - end_date]
     *#
-    #set ($calendar = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/calendar.txt"))
+    #set ($calendar = $functions.getDataframeFromCSV($map.gtfsDirectory+"/calendar.txt"))
     #* Create a calendar day map with {key="service_id", value="list of the week days with value=1 in GTFS"}. This list is used in the <DaysOfWeek> tag. *#
     #set ($mCalendarDays = {})
     #* Create also calendarValidityBit map with {key="service_id", value="string of bits for operating days"}. This string is use in the <ValidDayBits> tag. *#
@@ -217,7 +216,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
     route fields = [route_id - ?agency_id? - ?route_short_name? - ?route_long_name? - *route_desc* - route_type - *route_url* - *route_color* -
                 *route_text_color* - *route_sort_order* - ?continuous_pickup? - ?continuous_drop_off? - ?network_id?]
     *#
-    #set ($routes = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/routes.txt"))
+    #set ($routes = $functions.getDataframeFromCSV($map.gtfsDirectory+"/routes.txt"))
     #if($routesToBeFiltered)
         #set ($routes = $functions.getFilteredDataframe($routes, "route_id", $routesToBeFiltered))
     #end
@@ -241,7 +240,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
     TRIPS
     trips fields = [route_id - service_id - trip_id - *trip_headsign* - *trip_short_name* - *direction_id* - *block_id* - ?shape_id? - *wheelchair_accessible* - *bikes_allowed*]
     *#
-    #set ($trips = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/trips.txt"))
+    #set ($trips = $functions.getDataframeFromCSV($map.gtfsDirectory+"/trips.txt"))
     #if($routesToBeFiltered)
         #set ($trips = $functions.getFilteredDataframe($trips, "route_id", $routesToBeFiltered))
     #end
@@ -258,7 +257,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
     STOPS_TIMES
     stopsTimes fields = [trip_id - ?arrival_time? - ?departure_time? - ?stop_id? - ?location_group_id? - ?location_id? - stop_sequence - *stop_headsign* - ?end_pickup_drop_off_window? - ?pickup_type? - ?drop_off_type? - ?continuous_pickup?  ?continuous_drop_off? - *shape_dist_traveled* - *timepoint* - *pickup_booking_rule_id* - *drop_off_booking_rule_id*]
     *#
-    #set ($stopTimes = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/stop_times.txt"))
+    #set ($stopTimes = $functions.getDataframeFromCSV($map.gtfsDirectory+"/stop_times.txt"))
     #if($routesToBeFiltered)
         #set ($tripsToBeFiltered = $mTrips.keySet())
         #set ($stopTimes = $functions.getFilteredDataframe($stopTimes, "trip_id", $tripsToBeFiltered))
@@ -323,7 +322,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
     SHAPES
     shapes fields = [shape_id - shape_pt_lat - shape_pt_lon - shape_pt_sequence - *shape_dist_traveled*]
     *#
-    #set ($shapes = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/shapes.txt"))
+    #set ($shapes = $functions.getDataframeFromCSV($map.gtfsDirectory+"/shapes.txt"))
     #if($routesToBeFiltered)
         #set ($shapesToBeFiltered = $lmTripsByShape.keySet())
         #set ($shapes = $functions.getFilteredDataframe($shapes, "shape_id", $shapesToBeFiltered))
@@ -363,7 +362,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
     TRANSFERS
     transfers fields = [?from_stop_id? - ?to_stop_id? - *from_route_id* - *to_route_id* - ?from_trip_id? - ?to_trip_id? - transfer_type - *min_transfer_time*]
     *#
-    #set ($transfers = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/transfers.txt"))
+    #set ($transfers = $functions.getDataframeFromCSV($map.gtfsDirectory+"/transfers.txt"))
 #end
 
 #if($addSiteFrame)
@@ -371,14 +370,14 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
     LEVELS
     levels fields = [level_id - level_index - *level_name*]
     *#
-    #set ($levels = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/levels.txt"))
+    #set ($levels = $functions.getDataframeFromCSV($map.gtfsDirectory+"/levels.txt"))
     #set ($mLevelById = $functions.getMap($levels, "level_id"))
 
     #*
     PATHWAYS
     pathways fields = [pathway_id - from_stop_id - to_stop_id - pathway_mode - is_bidirectional - *length* - *traversal_time* - *stair_count* - *max_slope* - *min_width* - *signposted_as* - *reversed_signposted_as*]
     *#
-    #set ($pathways = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/pathways.txt"))
+    #set ($pathways = $functions.getDataframeFromCSV($map.gtfsDirectory+"/pathways.txt"))
     #set ($lmPathwaysByFromStopId = $functions.getListMap($pathways, "from_stop_id"))
 
     #set($accessFeatureTypeMap = {
@@ -397,14 +396,14 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
     GTFS-Fares V1 - fare_attributes.txt
     fare_attributes fields = [fare_id - price - currency_type - payment_method - transfers - ?agency_id? - *transfer_duration*]
     *#
-    #set ($fareAttributes = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/fare_attributes.txt"))
+    #set ($fareAttributes = $functions.getDataframeFromCSV($map.gtfsDirectory+"/fare_attributes.txt"))
     #set ($mFareAttributesByTransferDuration = $functions.getMap($fareAttributes, "transfer_duration"))
 
     #*
     GTFS-Fares V1 - fare_rules.txt
     fare_rules fields = [fare_id - *route_id* - *origin_id* - *destination_id* - *contains_id*]
     *#
-    #set ($fareRules = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/fare_rules.txt"))
+    #set ($fareRules = $functions.getDataframeFromCSV($map.gtfsDirectory+"/fare_rules.txt"))
     #set ($lmFareRules = $functions.getListMap($fareRules, "fare_id"))
 #end
 

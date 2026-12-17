@@ -8,6 +8,7 @@ import org.apache.commons.io.FileUtils;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -20,15 +21,15 @@ public class ZipFolderProcessor implements Processor {
         // Keep partial archives in the conversion's own directory until the ZIP has closed.
         Path pending = directory.resolve(conversionId + ".zip");
         try {
-            writeArchive(directory, pending);
+            zip(directory, pending);
             Files.move(pending, directory.resolveSibling(pending.getFileName()));
         } finally {
             FileUtils.deleteDirectory(directory.toFile());
         }
     }
 
-    private static void writeArchive(Path directory, Path pending) throws IOException {
-        try (var zip = new ZipOutputStream(Files.newOutputStream(pending));
+    static void zip(Path directory, Path pending) throws IOException {
+        try (var zip = new ZipOutputStream(Files.newOutputStream(pending, StandardOpenOption.CREATE_NEW));
              var files = Files.walk(directory)) {
             var entries = files.filter(Files::isRegularFile).filter(path -> !path.equals(pending)).iterator();
             while (entries.hasNext()) {

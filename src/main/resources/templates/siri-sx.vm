@@ -20,7 +20,6 @@ SIRI-SX maps to the GTFS-RT Alert message
 	- SIRI Boarding (ArrivalBoarding/DepartureBoarding enumerations to specify whether the event prevents passengers from boarding/alighting the vehicle) inside Consequence
 *#
 
-#set($operator_file_ref = $map.feed_id.toLowerCase())
 #set ($header = $reader.getDataframe('{  
     "iterator": "$.header",  
     "paths": {  
@@ -123,8 +122,8 @@ SIRI-SX maps to the GTFS-RT Alert message
 #set ($routes = [])
 #set ($stops = [])
 #if($map.enrich_with_gtfs)
-	#set ($routes = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/routes.txt"))	
-	#set ($stops = $functions.getDataframeFromCSV("./appFolder/feeds/"+$operator_file_ref+"/stops.txt"))
+	#set ($routes = $functions.getDataframeFromCSV($map.gtfsDirectory+"/routes.txt"))
+	#set ($stops = $functions.getDataframeFromCSV($map.gtfsDirectory+"/stops.txt"))
 #end
 #set ($mRoutesById = $functions.getMap($routes, "route_id"))
 #set ($mStopById = $functions.getMap($stops, "stop_id"))
