@@ -1,6 +1,6 @@
 # Config Map Variables Reference
 
-The map should be named `map-[feed_id].txt` and follow the configuration detailed in this file. This document lists all variables that can be configured in the config file for the **`convergo`** converter.
+For a request to feed `tu`, put the map in `config/map_tu.txt`. Use one `key:value` pair per line, as in [map_gtt.txt](./map_gtt.txt).
 
 ### Required Variables
 

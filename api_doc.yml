@@ -24,7 +24,7 @@ paths:
       description: |-
        **This API loads GTFS feeds and starts the conversion.**
        
-       The feeds must be inserted into a single **.zip** file and the compressed file must not contain folders or sub-folders inside, meaning all .txt feeds must be at the first level
+       Send one ZIP archive with the GTFS tables at its root. Each conversion reads only the tables in that archive, including when multiple requests for the same feed overlap.
        
        The conversion is executed asynchronously as it can take a long time depending on the size of the loaded GTFS feeds. The call returns an identifier in case of success to check the conversion status with the dedicated REST API
       parameters:
@@ -51,6 +51,10 @@ paths:
               - lines
       requestBody:
         content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
           application/zip:
             schema:
               # The 'binary' format is used to represent file contents
