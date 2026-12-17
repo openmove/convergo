@@ -174,16 +174,7 @@ class GtfsUploadTest {
     @ValueSource(strings = {"", "frames", "lines"})
     void unconfiguredFeedResolvesOperatorsForLinesAndJourneys(String split) throws Exception {
         Files.delete(config);
-        var files = feed("North");
-        files.put("agency.txt", """
-                agency_id,agency_name,agency_url,agency_timezone
-                city_B-01,South,https://example.org/b,Asia/Tokyo
-                A,North,https://example.org/a,Asia/Tokyo
-                """);
-        files.merge("routes.txt", "BUS,city_B-01,South,Trip South,3\n", String::concat);
-        files.merge("trips.txt", "BUS,D,T2,Start,1\n", String::concat);
-        files.merge("stop_times.txt", "T2,09:00:00,09:00:00,S2,1\nT2,09:10:00,09:10:00,S1,2\n", String::concat);
-
+        var files = multiAgencyFeed();
         String id = upload(files, split);
         var xml = combine(result(id));
         var xpath = XPathFactory.newInstance().newXPath();
@@ -204,6 +195,39 @@ class GtfsUploadTest {
         assertFalse(Files.exists(config));
         assertFalse(Files.exists(root.resolve("feeds")));
         assertClean();
+    }
+
+    private static Map<String, String> multiAgencyFeed() {
+        var files = feed("North");
+        files.put("agency.txt", """
+                agency_id,agency_name,agency_url,agency_timezone
+                city_B-01,South,https://example.org/b,Asia/Tokyo
+                A,North,https://example.org/a,Asia/Tokyo
+                """);
+        files.merge("routes.txt", "BUS,city_B-01,South,Trip South,3\n", String::concat);
+        files.merge("trips.txt", "BUS,D,T2,Start,1\n", String::concat);
+        files.merge("stop_times.txt", "T2,09:00:00,09:00:00,S2,1\nT2,09:10:00,09:10:00,S1,2\n", String::concat);
+
+        return files;
+    }
+
+    @Test
+    void configuredTimezoneResolvesConflictsAndVatOnlyAffectsTheMatchingAgency() throws Exception {
+        Files.writeString(config, "feed_id:tu\ntimezone:Europe/Rome\nA_vat:00123\n");
+        var files = multiAgencyFeed();
+        files.put("agency.txt", "\uFEFF" + files.get("agency.txt").replaceFirst("Asia/Tokyo", "Europe/London"));
+        var xml = combine(result(upload(files, "lines")));
+        var xpath = XPathFactory.newInstance().newXPath();
+        String a = "IT:Operator:tu:00123";
+        String b = "IT:Operator:tu:city_B-01";
+        assertEquals(a, xpath.evaluate("//Operator[ShortName='A']/@id", xml));
+        assertEquals(b, xpath.evaluate("//Operator[ShortName='city_B-01']/@id", xml));
+        assertEquals(a, xpath.evaluate("//Line[PrivateCode='METROU']/OperatorRef/@ref", xml));
+        assertEquals(b, xpath.evaluate("//Line[PrivateCode='BUS']/OperatorRef/@ref", xml));
+        assertEquals(a, xpath.evaluate("//ServiceJourney[PrivateCode='T1']/OperatorRef/@ref", xml));
+        assertEquals(b, xpath.evaluate("//ServiceJourney[PrivateCode='T2']/OperatorRef/@ref", xml));
+        assertEquals("Europe/Rome", xpath.evaluate("//DefaultLocale/TimeZone", xml));
+        assertTrue(xpath.evaluate("//ValidBetween/FromDate", xml).endsWith("+01:00"));
     }
 
     @Test

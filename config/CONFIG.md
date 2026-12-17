@@ -2,7 +2,7 @@
 
 For NeTEx, the map is optional. For example, an upload to `/gtfs/feed/upload/tu` uses `tu` as its feed ID when `config/map_tu.txt` is absent. The upload reads the agencies from `agency.txt` and leaves the configuration directory untouched.
 
-To override the defaults, create `config/map_tu.txt` with one UTF-8 `key:value` pair per line, as in [map_gtt.txt](./map_gtt.txt). Start the value immediately after the first colon. For NeTEx, blank lines and lines beginning with `#` are ignored. An unreadable map, a malformed entry, a duplicate key or a missing `feed_id` causes an upload error.
+To override the defaults, create `config/map_tu.txt` in UTF-8 without a byte order mark. Write one `key:value` pair per line, as in [map_gtt.txt](./map_gtt.txt). Start the value immediately after the first colon. For NeTEx, blank lines and lines beginning with `#` are ignored. An unreadable map, a malformed entry, a duplicate key or a missing `feed_id` causes an upload error.
 
 SIRI requires a map with `feed_id` and a URL for each requested service (`gtfs_url_vehicle`, `gtfs_url_trip_update` or `gtfs_url_alert`).
 
@@ -20,7 +20,7 @@ SIRI requires a map with `feed_id` and a URL for each requested service (`gtfs_u
 | `local_code` | String | *null* | Local/regional code (recommended usage of NUTS codes) concatenated with `{country_code}` for identifiers. It is possible to provide a specific value or the name of the Italian region (automatically mapped to the corresponding NUTS code). | `"lazio"` |
 | `participant_ref` | String | `{country_code}:{local_code}-RAP` | NeTEx participant, e.g. `IT-RAP` when no local code is supplied |
 | `description` | String | `{participant_ref} - NeTEx Italian Profile` | Description for the NeTEx dataset |
-| `timezone` | String | `agency_timezone`, then `Europe/Rome` | NeTEx timezone and validity offsets. All supplied agency timezones must agree. |
+| `timezone` | String | `agency_timezone`, then `Europe/Rome` | NeTEx timezone and validity offsets. Conflicting agency timezones cause an error unless this override is set. |
 
 Each agency in `agency.txt` can have its own overrides. A single agency without an ID uses `feed_id`. Convergo leaves the regional code unset and uses agency IDs as technical identifiers unless you supply these values.
 

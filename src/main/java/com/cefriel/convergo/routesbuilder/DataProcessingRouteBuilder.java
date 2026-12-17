@@ -98,6 +98,7 @@ public class DataProcessingRouteBuilder extends RouteBuilder{
 					throw uploadError(exchange, Utils.HTTP_STATUS_CODE_BAD_REQUEST, "Invalid feed identifier!",
 							"Use 1-200 ASCII letters, digits, underscores, periods or hyphens. The first character cannot be a period.");
 				} catch (IOException | SecurityException e) {
+					log.error("Cannot load NeTEx map for feed {}", operatorId, e);
 					throw uploadError(exchange, Utils.HTTP_STATUS_CODE_INTERNAL_SERVER_ERROR, "Invalid feed configuration!",
 							"Check the feed map format, feed_id and read permissions.");
 				}

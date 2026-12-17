@@ -136,9 +136,13 @@ Additional notes:
 
 The `{feed}` in the upload URL identifies the dataset. Use 1–200 ASCII letters, digits, underscores, hyphens or periods, with no leading period. Without a map, Convergo uses this name as `feed_id` and converts all lines. For example, uploading `city-bus` with agencies `A` and `B` produces operators `IT:Operator:city-bus:A` and `IT:Operator:city-bus:B`.
 
-Convergo reads the operators from `agency.txt` and links each line and its journeys through `routes.txt`. A single agency can omit `agency_id`, in which case its ID defaults to `feed_id`. Routes may omit the reference when there is only one agency. With multiple agencies, each needs a unique ID and each route must reference one of them. Conflicting agency timezones or ambiguous references fail the conversion and appear in the status response.
+Convergo reads the operators from `agency.txt` and links each line and its journeys through `routes.txt`. A single agency can omit `agency_id`, in which case its ID defaults to `feed_id`. Routes may omit the reference when there is only one agency. With multiple agencies, each needs a unique ID and each route must reference one of them. Ambiguous references fail the conversion and appear in the status response.
+
+The configured `timezone` applies to the whole dataset. Otherwise Convergo uses the common `agency_timezone` and reports a conversion error if the agencies disagree. If neither source supplies a timezone, Convergo uses `Europe/Rome`.
 
 To supply a regional code, VAT numbers or other [overrides](./config/CONFIG.md), create one `config/map_<feed>.txt` per dataset. For Docker, add `-v "$PWD/config:/home/config:ro"` before the image name in the run command. An existing map must be readable and include `feed_id`. An invalid map fails the upload so a configuration error cannot silently change identifiers.
+
+When upgrading, check the spelling and case of your feed names. A request for `TU` on a case-sensitive filesystem will use the defaults if only `map_tu.txt` exists. If you previously used the presence of a map to restrict uploads, apply those restrictions at the API boundary.
 
 **SIRI** still requires a map with the corresponding GTFS-RT URL. Use the same map for related GTFS and GTFS-RT feeds to keep their identifiers aligned. Uploads without a map do not create a SIRI snapshot.
 

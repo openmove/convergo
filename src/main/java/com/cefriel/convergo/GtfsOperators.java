@@ -7,8 +7,13 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 /** Resolve operator references before any frame or route filtering. */
 public record GtfsOperators(List<Map<String, String>> agencies, List<Map<String, String>> routes, ZoneId timezone) {
+    private static final Logger LOG = LoggerFactory.getLogger(GtfsOperators.class);
+
     static GtfsOperators read(Path directory, Map<String, String> config) {
         var agencies = ConvergoFunctions.getDataframeFromCSV(directory.resolve("agency.txt").toString());
         if (agencies.isEmpty()) {
@@ -17,7 +22,7 @@ public record GtfsOperators(List<Map<String, String>> agencies, List<Map<String,
 
         Map<String, String> operators = new HashMap<>();
         var identifiers = new HashSet<String>();
-        String timezone = null;
+        var timezones = new HashSet<String>();
         for (var agency : agencies) {
             String id = agency.get("agency_id");
             if (blank(id)) {
@@ -39,13 +44,20 @@ public record GtfsOperators(List<Map<String, String>> agencies, List<Map<String,
 
             String zone = agency.get("agency_timezone");
             if (!blank(zone)) {
-                if (timezone != null && !timezone.equals(zone)) {
-                    throw new IllegalArgumentException("Conflicting agency_timezone values in agency.txt");
-                }
-                timezone = zone;
+                timezones.add(zone);
             }
         }
-        ZoneId zone = ZoneId.of(option(config, "timezone", timezone == null ? "Europe/Rome" : timezone));
+        String timezone = config.get("timezone");
+        if (blank(timezone)) {
+            if (timezones.size() > 1) {
+                throw new IllegalArgumentException("Conflicting agency_timezone values in agency.txt");
+            }
+            timezone = timezones.stream().findFirst().orElse("Europe/Rome");
+        } else if (timezones.size() > 1) {
+            LOG.warn("Conflicting agency_timezone values for feed {}. Using configured timezone {}",
+                    config.get("feed_id"), timezone);
+        }
+        ZoneId zone = ZoneId.of(timezone);
 
         var routes = ConvergoFunctions.getDataframeFromCSV(directory.resolve(Utils.GTFS_ROUTES_FILE).toString());
         var routeIds = new HashSet<String>();

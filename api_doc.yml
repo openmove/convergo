@@ -112,7 +112,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/conversion_in_progress"   
         '500':
-          description: Conversion failed. Check the response details for errors such as unknown agency references or conflicting agency timezones.
+          description: Conversion failed. Check the response details for errors such as unknown agency references or conflicting agency timezones without a timezone override.
           content:
             application/json:
               schema:

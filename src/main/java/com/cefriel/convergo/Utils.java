@@ -191,6 +191,7 @@ public class Utils {
 		// Follow working symlinks, but never treat a dangling link as a missing configuration.
 		if (Files.notExists(directory, LinkOption.NOFOLLOW_LINKS)
 				|| (Files.isDirectory(directory) && Files.notExists(file, LinkOption.NOFOLLOW_LINKS))) {
+			log.info("No map for feed {}. Using NeTEx defaults with feed_id={}", feed, feed);
 			return new TemplateMap(Map.of("feed_id", feed));
 		}
 		if (!Files.isRegularFile(file)) {
@@ -200,20 +201,22 @@ public class Utils {
 		// TemplateMap's stream constructor silently skips malformed lines.
 		TemplateMap map = new TemplateMap(Map.of());
 		try (var reader = Files.newBufferedReader(file)) {
+			int lineNumber = 0;
 			String line;
 			while ((line = reader.readLine()) != null) {
+				lineNumber++;
 				if (line.isBlank() || line.stripLeading().startsWith("#")) {
 					continue;
 				}
 				String[] pair = line.split(":", 2);
 				if (pair.length != 2 || pair[0].isBlank()) {
-					throw new IOException("Expected a key:value entry");
+					throw new IOException("Expected a key:value entry at line " + lineNumber);
 				}
 				if (pair[1].isEmpty() && !pair[0].equals("feed_id")) {
 					continue;
 				}
 				if (pair[1].isBlank() || map.putIfAbsent(pair[0], pair[1]) != null) {
-					throw new IOException("Invalid or duplicate feed configuration entry");
+					throw new IOException("Invalid or duplicate feed configuration entry at line " + lineNumber);
 				}
 			}
 		}
