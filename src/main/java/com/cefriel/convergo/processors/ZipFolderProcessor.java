@@ -1,63 +1,42 @@
 package com.cefriel.convergo.processors;
 
+import com.cefriel.convergo.Utils;
 import org.apache.camel.Exchange;
 import org.apache.camel.Processor;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
-import com.cefriel.convergo.Utils;
-
-import java.io.*;
-import java.nio.file.*;
-import java.util.zip.*;
 import org.apache.commons.io.FileUtils;
 
-public class ZipFolderProcessor implements Processor{
-	
-	private static Logger log = LoggerFactory.getLogger(ZipFolderProcessor.class);
-	
-	public void process(Exchange exchange) throws Exception {
-       
-        String inputDir = exchange.getProperty(Utils.CAMEL_PROPERTY_NETEX_CONVERSION_FOLDER, String.class);
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+public class ZipFolderProcessor implements Processor {
+
+    @Override
+    public void process(Exchange exchange) throws Exception {
+        Path directory = Path.of(exchange.getProperty(Utils.CAMEL_PROPERTY_NETEX_CONVERSION_FOLDER, String.class));
         String conversionId = exchange.getProperty(Utils.CAMEL_PROPERTY_NETEX_CONVERSION_ID, String.class);
-
-        String zipFileName = inputDir.replace(conversionId, "") + "/" + conversionId + ".zip";
-       
-        try (FileOutputStream fos = new FileOutputStream(zipFileName);
-        		ZipOutputStream zos = new ZipOutputStream(fos)) {
-
-            	Files.walk(Paths.get(inputDir))
-                    .filter(path -> Files.isRegularFile(path))
-                    .forEach(path -> {
-                        try {
-                           
-                            ZipEntry zipEntry = new ZipEntry(path.getFileName().toString());
-                            zos.putNextEntry(zipEntry);
-                          
-                            Files.copy(path, zos);
-                           
-                            zos.closeEntry();
-                            
-                            Files.delete(path);
-                        } catch (IOException e) {
-                           log.error("Unable to retrieve files for id " + conversionId);
-                        }
-                    });
-        } catch (IOException e) {
-        	log.error("Unable to create zip file for id " + conversionId);
-        }
-
+        // Keep partial archives in the conversion's own directory until the ZIP has closed.
+        Path pending = directory.resolve(conversionId + ".zip");
         try {
-        	FileUtils.deleteDirectory(new File (inputDir));
+            writeArchive(directory, pending);
+            Files.move(pending, directory.resolveSibling(pending.getFileName()));
+        } finally {
+            FileUtils.deleteDirectory(directory.toFile());
         }
-        catch (Exception e) {
-        	log.error("Unable to delete original files for id " + conversionId);
-		}
-
     }
-	
-	
-	
 
+    private static void writeArchive(Path directory, Path pending) throws IOException {
+        try (var zip = new ZipOutputStream(Files.newOutputStream(pending));
+             var files = Files.walk(directory)) {
+            var entries = files.filter(Files::isRegularFile).filter(path -> !path.equals(pending)).iterator();
+            while (entries.hasNext()) {
+                Path file = entries.next();
+                zip.putNextEntry(new ZipEntry(file.getFileName().toString()));
+                Files.copy(file, zip);
+                zip.closeEntry();
+            }
+        }
+    }
 }
-
