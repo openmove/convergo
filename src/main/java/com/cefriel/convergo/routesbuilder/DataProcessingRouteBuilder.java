@@ -4,6 +4,7 @@ import java.io.EOFException;
 import java.io.File;
 import java.io.InputStream;
 import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.Path;
 import java.util.zip.ZipException;
 
 import org.apache.camel.Exchange;
@@ -58,7 +59,7 @@ public class DataProcessingRouteBuilder extends RouteBuilder{
 			.setHeader("errorfilePath", simple("${date:now:yyyy_MM_dd}/errors.txt"))
 			.to("file:{{app.error.folder}}/?fileName=${header.errorfilePath}&fileExist=Append&appendChars=\\\\n");
         
-		SiriGtfs siri = new SiriGtfs();
+		SiriGtfs siri = new SiriGtfs(Path.of(getContext().resolvePropertyPlaceholders("{{app.gtfs.feed.folder}}")));
 		from("direct:processGtfs")
 	    	.routeId("gtfs_processing")
 	    	.process(new ParseSiriUrlsProcessor())

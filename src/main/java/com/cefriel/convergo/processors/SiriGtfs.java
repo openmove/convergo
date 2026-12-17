@@ -22,31 +22,57 @@ import com.cefriel.rdf.MaptTemplateProcessor;
 import com.cefriel.template.TemplateMap;
 import com.cefriel.util.ChimeraResourceBean;
 
-/** SIRI keeps only its four static tables, independently of NeTEx workspaces. */
+/** A dedicated static feed takes precedence over the last successful upload for SIRI. */
 public class SiriGtfs implements Processor {
     private static final Logger LOG = LoggerFactory.getLogger(SiriGtfs.class);
     private static final List<String> TABLES = List.of("routes.txt", "stops.txt", "trips.txt", "stop_times.txt");
 
+    private static final List<String> SIRI_URLS = List.of(Utils.MAP_KEY_GTFS_URL_VEHICLE,
+            Utils.MAP_KEY_GTFS_URL_UPDATE, Utils.MAP_KEY_GTFS_URL_ALERT);
+
+    private final Path feeds;
     private final ConcurrentHashMap<String, ReentrantReadWriteLock> locks = new ConcurrentHashMap<>();
+
+    public SiriGtfs(Path feeds) {
+        this.feeds = feeds;
+    }
+
+    private Path staticFeed(TemplateMap map) {
+        return feeds.resolve(map.get("feed_id").toLowerCase(Locale.ROOT));
+    }
 
     private ReentrantReadWriteLock lockFor(String feed) {
         return locks.computeIfAbsent(feed, ignored -> new ReentrantReadWriteLock());
     }
 
     void publish(GtfsUpload upload) throws IOException {
-        Path staged = Files.createDirectory(upload.workspace().resolve("siri"));
-        for (String table : TABLES) {
-            Path file = upload.input().resolve(table);
-            if (Files.exists(file)) {
-                Files.move(file, staged.resolve(table));
-            }
+        TemplateMap map = upload.config();
+        if (SIRI_URLS.stream().allMatch(key -> map.getOrDefault(key, "").isBlank())
+                || Files.isDirectory(staticFeed(map))) {
+            return;
         }
 
-        Path snapshots = upload.workspace().getParent().resolve(".siri").resolve(upload.feed());
+        Path snapshots = feeds.resolve(".siri").resolve(upload.feed());
+        Files.createDirectories(snapshots);
+        // Stage on the snapshot filesystem. Only the final directory rename needs the write lock.
+        Path staged = Files.createTempDirectory(snapshots, ".pending-");
+        try {
+            for (String table : TABLES) {
+                Path file = upload.input().resolve(table);
+                if (Files.exists(file)) {
+                    Files.move(file, staged.resolve(table));
+                }
+            }
+            publishSnapshot(upload, snapshots, staged);
+        } finally {
+            FileUtils.deleteDirectory(staged.toFile());
+        }
+    }
+
+    private void publishSnapshot(GtfsUpload upload, Path snapshots, Path staged) throws IOException {
         var lock = lockFor(upload.feed()).writeLock();
         lock.lock();
         try {
-            Files.createDirectories(snapshots);
             Path previous = latest(snapshots);
             // An older upload may finish after a newer one.
             if (previous != null && Long.parseLong(previous.getFileName().toString()) >= upload.timestamp()) {
@@ -84,17 +110,15 @@ public class SiriGtfs implements Processor {
             return;
         }
 
-        Path feeds = Path.of(exchange.getContext().resolvePropertyPlaceholders("{{app.gtfs.feed.folder}}"));
         String feed = exchange.getProperty(Utils.REST_GTFS_OPERATOR_PARAM, String.class);
         // Pin one version across all CSV reads, including when a new conversion finishes.
         var lock = lockFor(feed).readLock();
         lock.lock();
         try {
-            Path snapshot = latest(feeds.resolve(".siri").resolve(feed));
-            if (snapshot == null) {
-                snapshot = feeds.resolve(map.get("feed_id").toLowerCase(Locale.ROOT));
-            }
-            map.put("gtfsDirectory", snapshot.toString());
+            // Select a directory once. Never fill gaps in a mounted timetable from an upload.
+            Path configured = staticFeed(map);
+            Path snapshot = Files.isDirectory(configured) ? null : latest(feeds.resolve(".siri").resolve(feed));
+            map.put("gtfsDirectory", (snapshot == null ? configured : snapshot).toString());
             render(exchange, map);
         } finally {
             lock.unlock();

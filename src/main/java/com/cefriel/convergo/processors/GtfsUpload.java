@@ -41,9 +41,7 @@ public record GtfsUpload(String feed, long timestamp, String split, TemplateMap 
     public static GtfsUpload prepare(Exchange exchange, TemplateMap config) throws IOException {
         String feed = exchange.getMessage().getHeader(Utils.REST_GTFS_OPERATOR_PARAM, String.class);
         String split = exchange.getMessage().getHeader(Utils.REST_NETEX_CONVERSION_SPLIT_QUERY_PARAM, String.class);
-        Path feeds = Path.of(exchange.getContext().resolvePropertyPlaceholders("{{app.gtfs.feed.folder}}"));
         Path destination = Path.of(exchange.getContext().resolvePropertyPlaceholders("{{app.netex.conversion.folder}}"), feed);
-        Files.createDirectories(feeds);
         Files.createDirectories(destination);
 
         ConcurrentMap<String, ConversionStatus> statuses = statuses(exchange);
@@ -57,7 +55,7 @@ public record GtfsUpload(String feed, long timestamp, String split, TemplateMap 
             }
 
             try {
-                Path workspace = Files.createTempDirectory(feeds, ".upload-");
+                Path workspace = Files.createTempDirectory(destination, ".upload-");
                 return new GtfsUpload(feed, timestamp, split, config, workspace, archive);
             } catch (IOException | RuntimeException e) {
                 statuses.remove(id);

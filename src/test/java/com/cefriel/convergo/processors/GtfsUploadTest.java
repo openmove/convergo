@@ -225,11 +225,41 @@ class GtfsUploadTest {
     }
 
     @Test
-    void failedConversionRemovesPartialOutputAndKeepsPreviousSiriData() throws Exception {
-        Path legacy = Files.createDirectories(root.resolve("feeds").resolve(operator)).resolve("routes.txt");
-        Files.writeString(legacy, feed("Legacy").get("routes.txt"));
-        assertTrue(siri().contains("<PublishedLineName>Legacy</PublishedLineName>"));
+    void netexOnlyMapRetainsNoStaticTables() throws Exception {
+        Files.writeString(config, "feed_id:" + operator + "\nlocal_code:piemonte\n");
+        result(upload(feed("Netex"), ""));
+        assertFalse(Files.exists(root.resolve("feeds")));
+        assertClean();
+    }
 
+    @Test
+    void dedicatedSiriFeedTakesPrecedenceAndIsNeverUpdatedByAnUpload() throws Exception {
+        Path directory = Files.createDirectories(root.resolve("feeds").resolve(operator));
+        Path routes = directory.resolve("routes.txt");
+        String current = feed("Current").get("routes.txt");
+        Files.writeString(routes, current);
+        String id = upload(feed("Future"), "");
+        assertTrue(result(id).get(id + ".xml").contains("Future"));
+        assertTrue(siri().contains("<PublishedLineName>Current</PublishedLineName>"));
+        assertEquals(current, Files.readString(routes));
+        assertFalse(Files.exists(directory.resolve("stops.txt")));
+        assertFalse(Files.exists(root.resolve("feeds/.siri")));
+        assertClean();
+    }
+
+    @Test
+    void aNewStaticDirectoryOverridesAnExistingSnapshotEvenIfATableIsMissing() throws Exception {
+        result(upload(feed("Fallback"), ""));
+        assertTrue(siri().contains("<PublishedLineName>Fallback</PublishedLineName>"));
+        Path directory = Files.createDirectories(root.resolve("feeds").resolve(operator));
+        assertFalse(siri().contains("<PublishedLineName>"));
+        Files.writeString(directory.resolve("routes.txt"), feed("Mounted").get("routes.txt"));
+        assertTrue(siri().contains("<PublishedLineName>Mounted</PublishedLineName>"));
+        assertClean();
+    }
+
+    @Test
+    void failedConversionRemovesPartialOutputAndKeepsPreviousSiriData() throws Exception {
         result(upload(feed("Good"), ""));
         var invalid = feed("Invalid");
         invalid.put("feed_info.txt", "feed_start_date\nbad-date\n");
@@ -237,7 +267,6 @@ class GtfsUploadTest {
         assertEquals(Utils.NETEX_CONVERTED_STATUS_ERROR, awaitCompletion(id).status());
         assertFalse(Files.exists(archive(id)));
         assertTrue(siri().contains("<PublishedLineName>Good</PublishedLineName>"));
-        assertTrue(Files.readString(legacy).contains("Legacy"));
         assertClean();
     }
 
@@ -296,8 +325,8 @@ class GtfsUploadTest {
     }
 
     private void assertClean() throws IOException {
-        try (var feeds = Files.list(root.resolve("feeds"))) {
-            assertTrue(feeds.noneMatch(path -> path.getFileName().toString().startsWith(".upload-")));
+        try (var files = Files.walk(root)) {
+            assertTrue(files.noneMatch(path -> path.getFileName().toString().startsWith(".pending-")));
         }
         try (var files = Files.list(root.resolve("netex").resolve(operator))) {
             assertTrue(files.allMatch(file -> file.toString().endsWith(".zip")));
