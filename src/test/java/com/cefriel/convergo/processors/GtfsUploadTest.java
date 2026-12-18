@@ -382,6 +382,25 @@ class GtfsUploadTest {
                 new Period("D", "2027-01-02", "2027-01-12", "10110111101"));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"", "frames", "lines"})
+    void aerialLiftRoutesUseTheCablewayModeAcceptedByOtp(String split) throws Exception {
+        var files = feed("Aerial");
+        files.put("routes.txt", "route_id,agency_id,route_short_name,route_long_name,route_type\nAERIAL,A,Fu,Aerial lift,6\n");
+        files.put("trips.txt", "route_id,service_id,trip_id,trip_headsign,direction_id\nAERIAL,D,T1,End,0\n");
+        var xml = combine(result(upload(files, split)));
+        var xpath = XPathFactory.newInstance().newXPath();
+        assertEquals("cableway", xpath.evaluate("//Line[PrivateCode='AERIAL']/TransportMode", xml));
+        assertEquals("cableway", xpath.evaluate("//ServiceJourney[PrivateCode='T1']/TransportMode", xml));
+        assertEquals("0", xpath.evaluate("count(//TransportMode[.='lift'])", xml));
+        if (split.isEmpty()) {
+            // Split output renders the SiteFrame without the stop modes, so check stops only in the full document.
+            assertEquals("2", xpath.evaluate("count(//StopPlace[TransportMode='cableway'])", xml));
+            assertEquals("2", xpath.evaluate("count(//StopPlace[StopPlaceType='liftStation'])", xml));
+            assertEquals("0", xpath.evaluate("count(//StopPlaceType[.='ferryPort'])", xml));
+        }
+    }
+
     private record Period(String service, String start, String end, String bits) {}
 
     private static Document combine(Map<String, String> archive) throws Exception {
