@@ -396,6 +396,8 @@ class GtfsUploadTest {
         if (split.isEmpty()) {
             // Split output renders the SiteFrame without the stop modes, so check stops only in the full document.
             assertEquals("2", xpath.evaluate("count(//StopPlace[TransportMode='cableway'])", xml));
+            assertEquals("2", xpath.evaluate("count(//StopPlace[StopPlaceType='liftStation'])", xml));
+            assertEquals("0", xpath.evaluate("count(//StopPlaceType[.='ferryPort'])", xml));
         }
     }
 

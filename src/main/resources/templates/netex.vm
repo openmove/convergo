@@ -115,7 +115,7 @@ stops fields = [stop_id - *stop_code* - ?stop_name? - *tts_stop_name* - *stop_de
                             "rail":"railStation",
                             "bus":"onstreetBus",
                             "ferry":"ferryStop",
-                            "cableway":"ferryPort",
+                            "cableway":"liftStation",
                             "lift":"liftStation",
                             "funicular":"liftStation",
                             "trolleyBus":"onstreetBus"
